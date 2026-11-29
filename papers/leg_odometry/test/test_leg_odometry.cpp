@@ -260,16 +260,18 @@ TEST(ContactInekf, UnobservableInitialErrorIsPreservedExactly) {
 // the information u^T P^-1 u along each unobservable direction u (eq. 66,
 // evaluated at the linearisation point) never increases.  The plain EKF
 // (Jacobians at the latest estimates) gains spurious information along yaw
-// (Sec. IV-B).
+// (Sec. IV-B).  The opt-in projection of Huang et al. (oc_projection) must
+// keep the constraint as well.
 TEST(BloeschEkf, ObservabilityConstraintAddsNoInformationAlongUnobservableDirections) {
   const sim::Gait gait;
   const double dt = 0.0025;
   auto data = sim::simulate(gait, 15.0, dt);
   sim::addNoise(&data, 0.01, 0.1, 0.002, 7);
-  double yaw_info_gain[2] = {0, 0};
-  for (int oc = 0; oc < 2; ++oc) {
+  double yaw_info_gain[3] = {0, 0, 0};
+  for (int oc = 0; oc < 3; ++oc) {  // 0 plain EKF, 1 eqs. 71-79, 2 projection
     BloeschEkfParams p;
-    p.observability_constrained = oc == 1;
+    p.observability_constrained = oc >= 1;
+    p.oc_projection = oc == 2;
     p.noise.gyro = 0.01 * 0.01 * dt;
     p.noise.acc = 0.1 * 0.1 * dt;
     p.noise.gyro_bias = 1e-8;
@@ -309,8 +311,8 @@ TEST(BloeschEkf, ObservabilityConstraintAddsNoInformationAlongUnobservableDirect
         if (prev[d] >= 0) {
           const double gain = J - prev[d];
           if (d == 3) yaw_info_gain[oc] = std::max(yaw_info_gain[oc], gain / prev[d]);
-          if (oc == 1) {
-            EXPECT_LE(gain, 1e-6 * prev[d]) << "direction " << d << " step " << k;
+          if (oc >= 1) {
+            EXPECT_LE(gain, 1e-6 * prev[d]) << "mode " << oc << " direction " << d << " step " << k;
           }
         }
         prev[d] = J;

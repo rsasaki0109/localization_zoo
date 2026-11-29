@@ -35,14 +35,17 @@ Negative and open findings:
 - The InEKF yaw drift grows with the IMU noise.
 - Bloesch with Hartley's Table 1 noise diverges unless bias estimation is
   off.
-- The authors' distributed IEKF trajectory scores 23.9 m on CYN-1 (Table I:
-  1.41 m).
+- The authors' IEKF, built and re-run here, reproduces Table I exactly
+  (1.405668 m). The two CYN-1 IEKF files on their Drive (23.9 m and 5.2 m)
+  do not come from that code. The uninitialised-covariance fix does not
+  change the output.
 - Table I's "RPE [°]" row is evo's unitless `rot_part`, and it depends on the
   output frame.
 
 Out of the LiDAR scope of CONTRIBUTING.md; kept, like the IMU modules, as a
-separate track with its own benchmark. Next step:
-- running the authors' InEKF on CYN-1 to settle the 23.9 m vs 1.41 m gap.
+separate track with its own benchmark. Next step: find which difference to the
+authors' IEKF (dt² noise, base-frame kinematics without lever arm, identity
+init, KAIST propagation changes) removes this implementation's yaw drift.
 
 ### Table 6 pins for ELO and InTEn-LOAM (2026-11-05)
 
@@ -1202,5 +1205,3 @@ independent. Each item says what "done" means.
 - Is NCLT the second benchmark to grow (Phase 3), or is another dataset
   preferred?
 - Priority between speed (item 5) and bindings (item 7).
-- Leg odometry: whether the benchmark's InEKF should be built and run here to
-  explain its CYN-1 gap.

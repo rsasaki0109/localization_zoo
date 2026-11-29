@@ -120,6 +120,7 @@ CYN-1 (296 m), ATE [m] and translational RPE over 1 m [m]:
 | IEKF, paper Table I | 1.406 | 0.0432 | - |
 | IS (invariant smoother), paper Table I | 1.363 | 0.0425 | - |
 | MUSE, paper Table I | 2.269 | 0.0722 | - |
+| IEKF, authors' code re-run here | 1.406 | 0.0431 | 0.491 |
 | IEKF, authors' distributed trajectory | 23.921 | 0.6317 | 106.7 |
 | IS, authors' distributed trajectory | 1.363 | 0.0425 | 0.498 |
 | MUSE, authors' distributed trajectory | 2.270 | 0.0722 | 0.413 |
@@ -134,6 +135,7 @@ ARC-3 (317 m, no published numbers):
 
 | Estimator | ATE | RPE 1 m | deg 1 m (body aligned) |
 |---|---:|---:|---:|
+| IEKF, authors' code re-run here | 0.900 | 0.0688 | 0.781 |
 | IEKF, authors' distributed trajectory | 0.900 | 0.0688 | 0.781 |
 | IS, authors' distributed trajectory | 0.894 | 0.0703 | 0.792 |
 | MUSE, authors' distributed trajectory | 1.244 | 0.0846 | 0.427 |
@@ -147,13 +149,17 @@ ARC-3 (317 m, no published numbers):
 ### What the numbers say
 
 - **Paper check.** The authors' distributed MUSE and IS trajectories reproduce
-  Table I: IS exactly, MUSE within 6e-5 m ATE. The distributed IEKF trajectory
-  (Drive files of 2026-10-26) scores 23.92 m ATE on CYN-1 against 1.406 m in
-  Table I. On ARC-3 it scores 0.90 m.
-  - The current `main_iekf.cpp` says that "the 3x3 covariance matrices are
-    otherwise left uninitialised", a fix made after the paper. This may
-    explain the gap, but it was not checked: the benchmark's code was not built
-    or run here.
+  Table I: IS exactly, MUSE within 6e-5 m ATE. For the IEKF, the authors' code
+  was built and re-run here on the distributed CSVs
+  ([record](../../experiments/results/leg_odometry_grandtour/authors_iekf_rerun.json)):
+  - CYN-1: 1.405668 m ATE, equal to Table I to all six digits. The current
+    commit and the commit before the "covariance matrices left uninitialised"
+    fix give identical output (the latter run twice), so that fix does not
+    matter here.
+  - ARC-3: 0.900464 m, bit-identical to the distributed trajectory.
+  - The two CYN-1 IEKF files on the benchmark's Drive (2026-10-26) do not come
+    from this code: `tum/iekf_traj_tum.csv` scores 23.921 m and
+    `iekf/fused_state.csv` 5.225 m. Use the re-run, not those files.
 - **Bloesch, written from the 2012 paper, is level with the best published
   filters on CYN-1.**
   - CYN-1: 1.431 m ATE, against 1.406 m (IEKF) and 1.363 m (IS).
@@ -181,8 +187,16 @@ ARC-3 (317 m, no published numbers):
   - covariance propagation and update are equivariant to a world translation
     (checked step by step in development).
 
-  Whether the authors' InEKF code shows the same behaviour with these noise
-  values is open.
+  The authors' IEKF reaches 1.406 m on the same data with the same tuning.
+  It differs from this implementation in several ways:
+  - its noise is discretised with dt² (the `benchmark` set here is converted
+    to match);
+  - its kinematics are base-frame, with no IMU lever arm;
+  - it starts from the identity attitude;
+  - it has the KAIST changes (`Phi = I + A dt`, a ½ g× dt² position term, and
+    accelerometer noise on the position block).
+
+  Which of these removes the yaw drift is open.
 - **Bloesch with the Hartley Table 1 noise diverges on both sequences.** With
   the bias estimation disabled (Sec. IV-A allows this at runtime), it is stable:
   2.04 m on CYN-1 and 1.35 m on ARC-3. The divergence comes from the

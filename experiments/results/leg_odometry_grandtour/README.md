@@ -22,5 +22,8 @@ with four runs in parallel.
 
 Inputs: `grandtour_dataset.json` (SHA-256 of every file; benchmark commit
 `6a4205e7`). Variants and their history: `grandtour_variants.json`.
-The authors' trajectories (MUSE, IEKF, IS) are scored from the files they
-distribute; their filters were not run here.
+In `results.json`, the authors' trajectories (MUSE, IEKF, IS) are scored from
+the files they distribute. `authors_iekf_rerun.json` records a re-run of their
+IEKF built from source (commits `6a4205e7` and `02e98b3^`), with its commands.
+On CYN-1 it reproduces Table I (1.405668 m ATE). The distributed CYN-1 IEKF
+files do not match that re-run.

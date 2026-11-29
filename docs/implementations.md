@@ -144,7 +144,7 @@ against evo. ATE in metres:
 | Estimator | CYN-1 (296 m) | ARC-3 (317 m) |
 |---|---:|---:|
 | IEKF / invariant smoother, paper Table I | 1.406 / 1.363 | - |
-| IEKF / invariant smoother, authors' distributed trajectories | 23.921 / 1.363 | 0.900 / 0.894 |
+| IEKF (authors' code re-run here) / invariant smoother (authors' trajectory) | 1.406 / 1.363 | 0.900 / 0.894 |
 | Bloesch EKF (benchmark noise) | 1.431 | 0.855 |
 | Bloesch EKF without the observability constraint | 9.989 | 5.194 |
 | Contact-aided InEKF (benchmark noise) | 5.645 | 1.940 |

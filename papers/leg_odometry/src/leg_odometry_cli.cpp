@@ -55,7 +55,8 @@ void usage() {
          "  --initial-position X Y Z  initial IMU position (default 0 0 0)\n"
          "  --init base-identity      base frame aligned with the world (IIT DLS benchmark IEKF)\n"
          "  --fixed-dt DT             integrate every step with DT instead of the time stamps\n"
-         "  --stats <json>            write run statistics\n";
+         "  --stats <json>            write run statistics\n"
+         "  --state-log <csv>         every 10th step: t, gyro bias, acc bias (and for is: slip factors)\n";
 }
 
 std::vector<std::string> split(const std::string& line) {
@@ -69,7 +70,7 @@ std::vector<std::string> split(const std::string& line) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string method, robot_path, sensor_path, out_path, stats_path, init = "gravity";
+  std::string method, robot_path, sensor_path, out_path, stats_path, state_log_path, init = "gravity";
   int init_samples = 1;
   bool oc = true, biases = true, oc_projection = false;
   InvariantSmootherParams is_params;
@@ -92,6 +93,7 @@ int main(int argc, char** argv) {
       else if (a == "--sensor") sensor_path = next();
       else if (a == "--out") out_path = next();
       else if (a == "--stats") stats_path = next();
+      else if (a == "--state-log") state_log_path = next();
       else if (a == "--init") init = next();
       else if (a == "--init-samples") init_samples = std::stoi(next());
       else if (a == "--no-oc") oc = false;
@@ -268,7 +270,13 @@ int main(int argc, char** argv) {
       return bloesch ? bloesch->state() : inekf->state();
     };
     write(rows[0].t, current());
-    long iterations = 0, loops = 0;
+    std::ofstream state_log;
+    if (!state_log_path.empty()) {
+      state_log.open(state_log_path);
+      if (!state_log) throw std::runtime_error("cannot write " + state_log_path);
+      state_log << "t,bg_x,bg_y,bg_z,ba_x,ba_y,ba_z,slip_factors\n" << std::setprecision(12);
+    }
+    long iterations = 0, loops = 0, slips_window = 0;
     const auto t0 = std::chrono::steady_clock::now();
     for (size_t k = 1; k < rows.size(); ++k) {
       const double dt = fixed_dt > 0.0 ? fixed_dt : rows[k].t - rows[k - 1].t;
@@ -277,6 +285,7 @@ int main(int argc, char** argv) {
         iterations += smoother->lastIterations();
         loops += smoother->lastLoopFactors();
         write(rows[k].t, smoother->state());
+        slips_window += smoother->lastSlipFactors();
       } else if (bloesch) {
         bloesch->predict(rows[k - 1].w, rows[k - 1].a, dt);
         bloesch->update(rows[k].feet);
@@ -285,6 +294,14 @@ int main(int argc, char** argv) {
         inekf->predict(rows[k - 1].w, rows[k - 1].a, dt);
         inekf->update(rows[k].feet);
         write(rows[k].t, inekf->state());
+      }
+      if (state_log.is_open() && k % 10 == 0) {
+        const NavState& s = current();
+        state_log << rows[k].t;
+        for (int j = 0; j < 3; ++j) state_log << ',' << s.gyro_bias[j];
+        for (int j = 0; j < 3; ++j) state_log << ',' << s.acc_bias[j];
+        state_log << ',' << slips_window << '\n';
+        slips_window = 0;
       }
     }
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();

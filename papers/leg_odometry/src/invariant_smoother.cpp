@@ -314,6 +314,11 @@ double InvariantSmoother::evaluate(const std::deque<Node>& nodes, const Structur
 void InvariantSmoother::optimize() {
   const Structure st = evaluateStructure(nodes_);
   last_loops_ = static_cast<int>(st.loops.size());
+  last_slips_ = 0;
+  if (params_.slip_rejection)
+    for (size_t i = 0; i < st.density.size(); ++i)
+      for (int k = 0; k < n_; ++k)
+        if (st.density[i][k] == params_.foot_slip && nodes_[i].feet[k].contact && nodes_[i + 1].feet[k].contact) ++last_slips_;
   const int D = dim();
   const int S = static_cast<int>(nodes_.size());
   Eigen::MatrixXd H;

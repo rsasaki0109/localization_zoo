@@ -13,8 +13,8 @@ using namespace leg_odometry;
 
 namespace {
 
-// A 3-DoF quadruped leg (HAA about x, HFE and KFE about y) and a 6-DoF
-// humanoid leg with a prismatic test joint, in URDF.
+// A 3-DoF quadruped leg (HAA about x, HFE and KFE about y) and a longer
+// 6-DoF test chain with a prismatic joint, in URDF.
 const char* kTestUrdf = R"(<?xml version="1.0"?>
 <robot name="test">
   <link name="base"/>
@@ -39,7 +39,7 @@ const char* kTestUrdf = R"(<?xml version="1.0"?>
     <origin xyz="0 0 -0.4"/><axis xyz="0 0 1"/></joint>
   <joint name="ankle_pitch" type="revolute"><parent link="h4"/><child link="h5"/>
     <origin xyz="0 0 -0.4"/><axis xyz="0 1 0"/></joint>
-  <joint name="ankle_roll" type="revolute"><parent link="h5"/><child link="SOLE"/>
+  <joint name="ankle_roll" type="revolute"><parent link="h5"/><child link="TIP"/>
     <origin xyz="0.02 0 -0.05" rpy="0 0.05 0"/><axis xyz="1 0 0"/></joint>
 </robot>)";
 
@@ -54,8 +54,8 @@ TEST(UrdfKinematics, ParsesChainsAndSkipsComments) {
   ASSERT_EQ(quad.dof(), 3);
   EXPECT_EQ(quad.jointNames()[0], "HAA");
   EXPECT_EQ(quad.jointNames()[2], "KFE");
-  const LegChain humanoid(m, "base", "SOLE");
-  EXPECT_EQ(humanoid.dof(), 6);
+  const LegChain long_chain(m, "base", "TIP");
+  EXPECT_EQ(long_chain.dof(), 6);
   EXPECT_THROW(LegChain(m, "FOOT", "base"), std::runtime_error);
   // rpy (pi, 0, pi) is diag(-1, 1, -1), the ANYmal IMU mounting.
   const Eigen::Isometry3d T = m.fixedTransform("base", "imu");
@@ -76,7 +76,7 @@ TEST(UrdfKinematics, ZeroConfigurationIsSumOfOrigins) {
 
 TEST(UrdfKinematics, JacobianMatchesFiniteDifferences) {
   const UrdfModel m = UrdfModel::fromString(kTestUrdf);
-  for (const char* tip : {"FOOT", "SOLE"}) {
+  for (const char* tip : {"FOOT", "TIP"}) {
     const LegChain chain(m, "base", tip);
     Eigen::VectorXd q = Eigen::VectorXd::LinSpaced(chain.dof(), -0.7, 0.9);
     Eigen::Vector3d p;
@@ -129,12 +129,10 @@ TEST(BloeschEkf, GammaMatchesSeriesDefinition) {
   EXPECT_TRUE(gammaMatrix(0, w, 0.3).isApprox(expSO3(w * 0.3), 1e-12));
 }
 
-// Noise-free data: both filters must follow the true trajectory closely,
-// for the quadruped trot and for a biped with single-support phases.
-class NoiseFreeTracking : public ::testing::TestWithParam<int> {};
-
-TEST_P(NoiseFreeTracking, BothFiltersTrackTruth) {
-  const sim::Gait gait = GetParam() == 4 ? sim::Gait() : sim::bipedGait();
+// Noise-free quadruped trot: both filters must follow the true trajectory
+// closely.
+TEST(NoiseFreeTracking, BothFiltersTrackTruth) {
+  const sim::Gait gait;
   const double dt = 0.0025;
   const auto data = sim::simulate(gait, 20.0, dt);
   NavState x0;
@@ -171,8 +169,6 @@ TEST_P(NoiseFreeTracking, BothFiltersTrackTruth) {
     EXPECT_LT(max_att[f], 0.01) << (f ? "inekf" : "bloesch");
   }
 }
-
-INSTANTIATE_TEST_SUITE_P(Robots, NoiseFreeTracking, ::testing::Values(4, 2));
 
 TEST(ContactInekf, ContactPointsFollowStancePattern) {
   const sim::Gait gait;

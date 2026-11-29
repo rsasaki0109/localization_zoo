@@ -16,7 +16,10 @@ At the owner's request, a first legged-robot family:
 [`papers/leg_odometry`](../papers/leg_odometry/README.md). It contains:
 - the Bloesch et al. RSS 2012 observability-constrained EKF;
 - the Hartley et al. IJRR 2020 contact-aided InEKF;
-- a URDF kinematics reader for quadrupeds and humanoids.
+- a URDF kinematics reader for the quadruped legs.
+
+Quadrupeds only: humanoids are out of scope until a public dataset with
+published kinematic-inertial numbers exists (owner's decision, 2026-11-29).
 
 Benchmark: the ANYmal GrandTour CSVs of the IIT DLS proprioceptive benchmark
 (arXiv:2605.11674, Table I on CYN-1), with its evo protocol ported to numpy and
@@ -38,10 +41,7 @@ Negative and open findings:
   output frame.
 
 Out of the LiDAR scope of CONTRIBUTING.md; kept, like the IMU modules, as a
-separate track with its own benchmark. Next steps:
-- a humanoid benchmark (none with published kinematic-inertial numbers found
-  yet);
-- flat-foot (6-DoF) contacts;
+separate track with its own benchmark. Next step:
 - running the authors' InEKF on CYN-1 to settle the 23.9 m vs 1.41 m gap.
 
 ### Table 6 pins for ELO and InTEn-LOAM (2026-11-05)
@@ -1202,6 +1202,5 @@ independent. Each item says what "done" means.
 - Is NCLT the second benchmark to grow (Phase 3), or is another dataset
   preferred?
 - Priority between speed (item 5) and bindings (item 7).
-- Leg odometry: which humanoid dataset to adopt (HR²-KILO, LIKO once released,
-  or a GrandTour-style conversion of another platform), and whether the
-  benchmark's InEKF should be built and run here to explain its CYN-1 gap.
+- Leg odometry: whether the benchmark's InEKF should be built and run here to
+  explain its CYN-1 gap.

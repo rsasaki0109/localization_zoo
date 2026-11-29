@@ -136,7 +136,7 @@ foot contacts. It contains two filters written from the papers:
   footholds in the state;
 - the right-invariant contact-aided InEKF of Hartley et al. (IJRR 2020).
 
-A small URDF reader provides foot kinematics for quadrupeds and humanoids. The
+A small URDF reader provides the quadruped foot kinematics. The
 benchmark is the ANYmal GrandTour CSVs of the IIT DLS proprioceptive benchmark
 (arXiv:2605.11674), scored with that paper's evo protocol, ported and checked
 against evo. ATE in metres:

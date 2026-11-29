@@ -1,4 +1,4 @@
-// Synthetic legged robot for the mechanism tests: a smooth base trajectory
+// Synthetic quadruped for the mechanism tests: a smooth base trajectory
 // with turning, rolling and pitching, feet that stay fixed in the world while
 // in stance and move during swing, and the IMU and kinematic measurements
 // that follow from it.
@@ -30,16 +30,6 @@ struct Gait {
   double duty = 0.6;
   std::vector<Eigen::Vector3d> nominal{{0.35, 0.2, -0.5}, {0.35, -0.2, -0.5}, {-0.35, 0.2, -0.5}, {-0.35, -0.2, -0.5}};
 };
-
-inline Gait bipedGait() {
-  Gait g;
-  g.legs = 2;
-  g.period = 1.0;
-  g.offset = {0.0, 0.5};
-  g.duty = 0.6;  // double support 10 % of the cycle each step
-  g.nominal = {{0.0, 0.1, -0.8}, {0.0, -0.1, -0.8}};
-  return g;
-}
 
 inline Eigen::Matrix3d trueRotation(double t) {
   const double yaw = 0.25 * t + 0.3 * std::sin(0.7 * t);

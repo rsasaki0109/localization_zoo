@@ -1,9 +1,10 @@
 # Leg odometry: Bloesch EKF and contact-aided InEKF
 
-Kinematic-inertial odometry for legged robots: IMU plus joint encoders and foot
-contact flags, no camera or LiDAR. The robot model comes from a URDF, so the same
-code runs on quadrupeds and humanoids (point-foot contacts). This is the
-repository's first legged-robot family. It is evaluated on the ANYmal GrandTour
+Kinematic-inertial odometry for quadruped robots: IMU plus joint encoders and
+foot contact flags, no camera or LiDAR. The robot model comes from a URDF, and
+contacts are point feet. This is the repository's first legged-robot family.
+Scope is quadrupeds only, because that is where public data with published
+numbers exists. It is evaluated on the ANYmal GrandTour
 CSVs of a published proprioceptive benchmark, with that benchmark's metric.
 
 ## Papers
@@ -234,23 +235,22 @@ leg LF LF_FOOT contact_LF
 ...
 ```
 
-For a humanoid, list one `leg` per sole frame. The chain may contain any
-number of revolute or prismatic joints.
+Each `leg` is a URDF chain from the base link to the foot frame; it may contain
+any number of revolute or prismatic joints.
 
 ## Tests (`test/test_leg_odometry.cpp`)
 
 The tests use `test/simulated_robot.h`, a synthetic robot with a turning,
 rolling and pitching base, stance feet fixed in the world, and the IMU and
-kinematic measurements that follow. It runs a quadruped trot and a biped walk
-with single support.
+kinematic measurements that follow, for a quadruped trot.
 
 - **URDF:**
   - parsing, the rpy convention, comments ignored;
   - zero-configuration chain;
-  - Jacobian against finite differences for a 3-DoF and a 6-DoF leg;
+  - Jacobian against finite differences for a 3-DoF leg and a 6-DoF chain;
   - IMU-frame foot position and encoder covariance.
 - **Gamma_n** against the series of eq. 28.
-- **Noise-free tracking** for both filters, quadruped and biped. Over 20 s
+- **Noise-free tracking** for both filters on the trot. Over 20 s
   (about 18 m), the position error stays below 5 cm and the attitude error
   below 0.6°.
 - **InEKF contact augmentation and marginalisation** follow the stance pattern.
@@ -263,13 +263,9 @@ with single support.
 
 ## Scope and next steps
 
-- **Point-foot contacts only.** Humanoid flat-foot contact (6-DoF foot pose,
-  e.g. Rotella et al. 2014; Hartley's foot-orientation extension) is not
-  implemented.
-- **No humanoid benchmark yet.** The biped is covered by the synthetic tests
-  only. Public humanoid sets with encoders, IMU and ground truth exist (e.g.
-  HR²-KILO), but none with published kinematic-inertial numbers was found in
-  this pass.
+- **Quadrupeds only.** Humanoids are out of scope until a public dataset with
+  published kinematic-inertial numbers exists; flat-foot (6-DoF) contacts are
+  not implemented.
 - **Slip handling beyond the contact noise is not implemented.** This includes
   the benchmark's slip rejection and the invariant smoother of Yoon et al.
   (T-RO 2024).

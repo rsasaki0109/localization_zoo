@@ -1,9 +1,9 @@
 // Minimal URDF forward kinematics for leg odometry.
 //
 // Only what leg odometry needs: serial chains of fixed / revolute /
-// continuous / prismatic joints from one root link to a foot (or sole)
+// continuous / prismatic joints from one root link to a foot
 // frame, the foot position in the root frame, and its Jacobian with respect
-// to the actuated joints of the chain.  Works for quadrupeds and humanoids.
+// to the actuated joints of the chain.
 #pragma once
 
 #include <Eigen/Dense>

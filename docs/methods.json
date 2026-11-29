@@ -1699,11 +1699,10 @@
         "foot contact"
       ],
       "href": "papers/leg_odometry",
-      "summary": "Bloesch et al. (RSS 2012) observability-constrained EKF with footholds in the state and Hartley et al. (IJRR 2020) right-invariant contact-aided InEKF, written from the papers with a URDF kinematics reader for quadrupeds and humanoids. On the ANYmal GrandTour CSVs of the IIT DLS proprioceptive benchmark (arXiv:2605.11674) with its evo metric, Bloesch reaches 1.43 m ATE on CYN-1 against 1.41 m (IEKF) and 1.36 m (invariant smoother) in the paper's Table I; without the observability constraint it drifts to 9.99 m.",
+      "summary": "Bloesch et al. (RSS 2012) observability-constrained EKF with footholds in the state and Hartley et al. (IJRR 2020) right-invariant contact-aided InEKF, written from the papers with a URDF kinematics reader, for quadruped robots. On the ANYmal GrandTour CSVs of the IIT DLS proprioceptive benchmark (arXiv:2605.11674) with its evo metric, Bloesch reaches 1.43 m ATE on CYN-1 against 1.41 m (IEKF) and 1.36 m (invariant smoother) in the paper's Table I; without the observability constraint it drifts to 9.99 m.",
       "tags": [
         "legged-robot",
         "quadruped",
-        "humanoid",
         "leg-odometry",
         "ekf",
         "invariant-ekf",

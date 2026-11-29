@@ -13,6 +13,7 @@ add_library(leg_odometry
   src/bloesch_ekf.cpp
   src/contact_inekf.cpp
   src/invariant_smoother.cpp
+  src/muse.cpp
 )
 target_include_directories(leg_odometry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(leg_odometry PUBLIC Eigen3::Eigen)

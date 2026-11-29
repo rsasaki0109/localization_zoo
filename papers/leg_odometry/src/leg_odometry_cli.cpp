@@ -2,7 +2,7 @@
 // contact flags), e.g. the GrandTour CSVs of the IIT DLS state estimation
 // benchmark.  Writes the IMU trajectory in TUM format.
 //
-//   leg_odometry_cli --method inekf|bloesch --robot robot.cfg
+//   leg_odometry_cli --method inekf|bloesch|is|muse --robot robot.cfg
 //                    --sensor sensor_data.csv --out traj.tum [options]
 #include <chrono>
 #include <cmath>
@@ -21,6 +21,7 @@
 #include "leg_odometry/contact_inekf.h"
 #include "leg_odometry/invariant_smoother.h"
 #include "leg_odometry/lie.h"
+#include "leg_odometry/muse.h"
 #include "leg_odometry/robot_model.h"
 
 using namespace leg_odometry;
@@ -29,7 +30,7 @@ namespace {
 
 void usage() {
   std::cerr
-      << "usage: leg_odometry_cli --method inekf|bloesch|is --robot <cfg> --sensor <csv> --out <tum>\n"
+      << "usage: leg_odometry_cli --method inekf|bloesch|is|muse --robot <cfg> --sensor <csv> --out <tum>\n"
          "  --init gravity|identity   initial attitude (default gravity: roll/pitch from the mean\n"
          "                            accelerometer of the first --init-samples rows, yaw 0)\n"
          "  --init-samples N          (default 1)\n"
@@ -41,6 +42,10 @@ void usage() {
          "  --max-backtracking N (3) --slip-rejection --contact-loop --foot-slip V\n"
          "  --is-foot-swing V (swing-foot density, not in the paper; default 1)\n"
          "  --is-min-interval S (merge measurements closer than S, not in the paper; 1e-3)\n"
+         "  MUSE (--method muse, proprioceptive, no slip detection): --muse-config main|master\n"
+         "  (values of the authors' public code, branch main = ANYmal defaults, master = Unitree;\n"
+         "  default main) --muse-kp K --muse-ki K --muse-zero-stance-update (not in the paper)\n"
+         "  --muse-no-pseudo-magnetometer (accelerometer-only attitude measurement)\n"
          "  Not in the papers, default off (IIT DLS benchmark IEKF choices, for ablation):\n"
          "  --no-imu-lever-arm        foot vectors from the base origin, IMU axes\n"
          "  --inekf-first-order       InEKF: Phi = I + A dt, Q_d = Adj Qc Adj^T dt\n"
@@ -55,7 +60,8 @@ void usage() {
          "  --initial-position X Y Z  initial IMU position (default 0 0 0)\n"
          "  --init base-identity      base frame aligned with the world (IIT DLS benchmark IEKF)\n"
          "  --fixed-dt DT             integrate every step with DT instead of the time stamps\n"
-         "  --stats <json>            write run statistics\n";
+         "  --stats <json>            write run statistics\n"
+         "  --state-log <csv>         every 10th step: t, gyro bias, acc bias (and for is: slip factors)\n";
 }
 
 std::vector<std::string> split(const std::string& line) {
@@ -69,10 +75,14 @@ std::vector<std::string> split(const std::string& line) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string method, robot_path, sensor_path, out_path, stats_path, init = "gravity";
+  std::string method, robot_path, sensor_path, out_path, stats_path, state_log_path, init = "gravity";
   int init_samples = 1;
   bool oc = true, biases = true, oc_projection = false;
   InvariantSmootherParams is_params;
+  MuseParams muse_params;
+  std::string muse_config = "main";
+  double muse_kp = -1.0, muse_ki = -1.0;
+  bool muse_zero_stance = false, muse_no_mag = false;
   bool no_lever_arm = false, first_order = false, kaist_terms = false, euler_mean = false, stale_rot = false;
   LegOdometryNoise noise;
   LegOdometryPrior prior;
@@ -92,6 +102,7 @@ int main(int argc, char** argv) {
       else if (a == "--sensor") sensor_path = next();
       else if (a == "--out") out_path = next();
       else if (a == "--stats") stats_path = next();
+      else if (a == "--state-log") state_log_path = next();
       else if (a == "--init") init = next();
       else if (a == "--init-samples") init_samples = std::stoi(next());
       else if (a == "--no-oc") oc = false;
@@ -104,6 +115,11 @@ int main(int argc, char** argv) {
       else if (a == "--is-foot-swing") is_params.foot_swing = num();
       else if (a == "--is-min-interval") is_params.min_state_interval = num();
       else if (a == "--oc-projection") oc_projection = true;
+      else if (a == "--muse-config") muse_config = next();
+      else if (a == "--muse-kp") muse_kp = num();
+      else if (a == "--muse-ki") muse_ki = num();
+      else if (a == "--muse-zero-stance-update") muse_zero_stance = true;
+      else if (a == "--muse-no-pseudo-magnetometer") muse_no_mag = true;
       else if (a == "--no-bias") biases = false;
       else if (a == "--no-imu-lever-arm") no_lever_arm = true;
       else if (a == "--inekf-first-order") first_order = true;
@@ -133,7 +149,7 @@ int main(int argc, char** argv) {
       else if (a == "-h" || a == "--help") { usage(); return 0; }
       else throw std::runtime_error("unknown argument " + a);
     }
-    if ((method != "inekf" && method != "bloesch" && method != "is") || robot_path.empty() || sensor_path.empty() || out_path.empty()) {
+    if ((method != "inekf" && method != "bloesch" && method != "is" && method != "muse") || robot_path.empty() || sensor_path.empty() || out_path.empty()) {
       usage();
       return 2;
     }
@@ -202,6 +218,7 @@ int main(int argc, char** argv) {
       return r;
     };
 
+    if (method == "muse" && !have_qdot) throw std::runtime_error("--method muse needs joint_vel_* columns");
     std::vector<Row> rows;
     while (std::getline(in, line)) {
       if (line.empty()) continue;
@@ -222,7 +239,32 @@ int main(int argc, char** argv) {
     std::unique_ptr<BloeschEkf> bloesch;
     std::unique_ptr<ContactInekf> inekf;
     std::unique_ptr<InvariantSmoother> smoother;
-    if (method == "is") {
+    std::unique_ptr<Muse> muse;
+    if (method == "muse") {
+      MuseParams& p = muse_params;
+      if (muse_config == "master") {
+        // iit-DLSLab/muse master (Unitree): config/attitude_plugin.yaml,
+        // config/proprioceptive_sensor_fusion.yaml.
+        p.xkf_p0 = 1e-6;
+        p.xkf_q = 1e-6;
+        p.xkf_r_acc = 1e-3;
+        p.xkf_r_mag = 16.0;
+        p.fusion_p0_pos.setConstant(1e-3);
+        p.fusion_p0_vel.setConstant(1e-4);
+        p.fusion_q_pos.setConstant(1e-9);
+        p.fusion_q_vel.setConstant(1e-9);
+        p.fusion_r_vel.setConstant(1e-11);
+      } else if (muse_config != "main") {
+        throw std::runtime_error("--muse-config must be main or master");
+      }
+      if (muse_kp >= 0.0) p.nlo_kp = muse_kp;
+      if (muse_ki >= 0.0) p.nlo_ki = muse_ki;
+      p.zero_stance_update = muse_zero_stance;
+      p.use_pseudo_magnetometer = !muse_no_mag;
+      p.gravity = gravity;
+      muse = std::make_unique<Muse>(L, p);
+      muse->initialize(x0);
+    } else if (method == "is") {
       InvariantSmootherParams& p = is_params;
       p.noise = noise;
       p.prior = prior;
@@ -265,18 +307,29 @@ int main(int argc, char** argv) {
     };
     auto current = [&]() -> const NavState& {
       if (smoother) return smoother->state();
+      if (muse) return muse->state();
       return bloesch ? bloesch->state() : inekf->state();
     };
     write(rows[0].t, current());
-    long iterations = 0, loops = 0;
+    std::ofstream state_log;
+    if (!state_log_path.empty()) {
+      state_log.open(state_log_path);
+      if (!state_log) throw std::runtime_error("cannot write " + state_log_path);
+      state_log << "t,bg_x,bg_y,bg_z,ba_x,ba_y,ba_z,slip_factors\n" << std::setprecision(12);
+    }
+    long iterations = 0, loops = 0, slips_window = 0;
     const auto t0 = std::chrono::steady_clock::now();
     for (size_t k = 1; k < rows.size(); ++k) {
       const double dt = fixed_dt > 0.0 ? fixed_dt : rows[k].t - rows[k - 1].t;
-      if (smoother) {
+      if (muse) {
+        muse->step(rows[k - 1].w, rows[k - 1].a, dt, rows[k].feet, rows[k].w);
+        write(rows[k].t, muse->state());
+      } else if (smoother) {
         smoother->addMeasurement(rows[k - 1].w, rows[k - 1].a, dt, rows[k].feet);
         iterations += smoother->lastIterations();
         loops += smoother->lastLoopFactors();
         write(rows[k].t, smoother->state());
+        slips_window += smoother->lastSlipFactors();
       } else if (bloesch) {
         bloesch->predict(rows[k - 1].w, rows[k - 1].a, dt);
         bloesch->update(rows[k].feet);
@@ -285,6 +338,14 @@ int main(int argc, char** argv) {
         inekf->predict(rows[k - 1].w, rows[k - 1].a, dt);
         inekf->update(rows[k].feet);
         write(rows[k].t, inekf->state());
+      }
+      if (state_log.is_open() && k % 10 == 0) {
+        const NavState& s = current();
+        state_log << rows[k].t;
+        for (int j = 0; j < 3; ++j) state_log << ',' << s.gyro_bias[j];
+        for (int j = 0; j < 3; ++j) state_log << ',' << s.acc_bias[j];
+        state_log << ',' << slips_window << '\n';
+        slips_window = 0;
       }
     }
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();

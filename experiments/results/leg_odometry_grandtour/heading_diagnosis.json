@@ -1,0 +1,112 @@
+{
+  "note": "Heading-drift breakdown of leg odometry runs on GrandTour (not a paper metric).",
+  "window_s": 2.0,
+  "sequences": {
+    "CYN-1": {
+      "is_benchmark_cl": {
+        "net_heading_drift_deg": -2.271961065944062,
+        "sum_abs_window_error_deg": 67.99609075747091,
+        "left_turns_deg": -15.114814681034657,
+        "right_turns_deg": 14.590701557940774,
+        "straight_deg": -1.747847942850179,
+        "yaw_rate_scale_slope": -0.013455856316392522,
+        "windows": 259,
+        "ate_m": 1.4213372310392811
+      },
+      "is_benchmark": {
+        "net_heading_drift_deg": -2.2678633926008223,
+        "sum_abs_window_error_deg": 67.97080320633435,
+        "left_turns_deg": -15.097538786879763,
+        "right_turns_deg": 14.581801071393985,
+        "straight_deg": -1.752125677115044,
+        "yaw_rate_scale_slope": -0.013438350135808838,
+        "windows": 259,
+        "ate_m": 1.4215035488311047
+      },
+      "is_benchmark_sr": {
+        "net_heading_drift_deg": -0.8396004508880033,
+        "sum_abs_window_error_deg": 64.88370730939002,
+        "left_turns_deg": -13.013297835030123,
+        "right_turns_deg": 13.678741463677547,
+        "straight_deg": -1.5050440795354236,
+        "yaw_rate_scale_slope": -0.011742555165010316,
+        "windows": 259,
+        "ate_m": 1.2033047409212723
+      },
+      "is_benchmark_sr_cl": {
+        "net_heading_drift_deg": -0.8424210252452934,
+        "sum_abs_window_error_deg": 64.89651413441246,
+        "left_turns_deg": -13.020098341012599,
+        "right_turns_deg": 13.6780893504455,
+        "straight_deg": -1.5004120346781975,
+        "yaw_rate_scale_slope": -0.011746706654729442,
+        "windows": 259,
+        "ate_m": 1.203373140100671
+      },
+      "muse_main": {
+        "net_heading_drift_deg": -368.6367479116258,
+        "sum_abs_window_error_deg": 371.12475391706084,
+        "left_turns_deg": -144.7673707044259,
+        "right_turns_deg": -95.14208569946777,
+        "straight_deg": -128.7272915077321,
+        "yaw_rate_scale_slope": -0.005940580777793045,
+        "windows": 259,
+        "ate_m": 32.13310585698576
+      }
+    },
+    "ARC-3": {
+      "is_benchmark_cl": {
+        "net_heading_drift_deg": 3.264989186658079,
+        "sum_abs_window_error_deg": 98.6117956673742,
+        "left_turns_deg": -26.360761995236643,
+        "right_turns_deg": 31.38583696996599,
+        "straight_deg": -1.7600857880712675,
+        "yaw_rate_scale_slope": -0.006341653112085564,
+        "windows": 363,
+        "ate_m": 0.8615698534204463
+      },
+      "is_benchmark": {
+        "net_heading_drift_deg": 3.274891971844247,
+        "sum_abs_window_error_deg": 98.61616551708589,
+        "left_turns_deg": -26.358130827051507,
+        "right_turns_deg": 31.392937397428543,
+        "straight_deg": -1.7599145985327886,
+        "yaw_rate_scale_slope": -0.006341506026747626,
+        "windows": 363,
+        "ate_m": 0.8614372487004511
+      },
+      "is_benchmark_sr": {
+        "net_heading_drift_deg": -8.938462033559809,
+        "sum_abs_window_error_deg": 86.56789874603078,
+        "left_turns_deg": -25.64876536801762,
+        "right_turns_deg": 18.18773210999172,
+        "straight_deg": -1.4774287755339097,
+        "yaw_rate_scale_slope": -0.005410514097959871,
+        "windows": 363,
+        "ate_m": 1.246328203936115,
+        "gyro_bias_imu_z_integral_vs_is_benchmark_cl_deg": -1.3756484238702442,
+        "mean_slip_factors_per_window": 0.5462124331000412
+      },
+      "is_benchmark_sr_cl": {
+        "net_heading_drift_deg": -8.940842141767625,
+        "sum_abs_window_error_deg": 86.56809024845454,
+        "left_turns_deg": -25.65013650906556,
+        "right_turns_deg": 18.187655333980395,
+        "straight_deg": -1.4783609666824618,
+        "yaw_rate_scale_slope": -0.005410675077468369,
+        "windows": 363,
+        "ate_m": 1.246439259590349
+      },
+      "muse_main": {
+        "net_heading_drift_deg": -83.74141383973951,
+        "sum_abs_window_error_deg": 122.31805080415509,
+        "left_turns_deg": -31.97540442319365,
+        "right_turns_deg": -27.858700918372715,
+        "straight_deg": -23.90730849817315,
+        "yaw_rate_scale_slope": 0.0009577798978823711,
+        "windows": 363,
+        "ate_m": 6.182114508296252
+      }
+    }
+  }
+}

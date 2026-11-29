@@ -1,0 +1,19 @@
+{
+  "note": "Attitude-only comparison on a time prefix (not a paper metric).",
+  "sequence": "CYN-1",
+  "t_end": 1730721416.0499773,
+  "results": {
+    "authors_code_main_config": {
+      "yaw_drift_vs_gt_deg_abs": 17.40160649323633,
+      "rpe_1m_deg_body_aligned": 1.1381049748343552
+    },
+    "this_repo_muse_main": {
+      "yaw_drift_vs_gt_deg_abs": 35.39551737131072,
+      "rpe_1m_deg_body_aligned": 1.8547567145837456
+    },
+    "authors_distributed": {
+      "yaw_drift_vs_gt_deg_abs": 0.7532959407309718,
+      "rpe_1m_deg_body_aligned": 0.14865496119132843
+    }
+  }
+}

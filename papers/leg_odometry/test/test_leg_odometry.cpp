@@ -5,6 +5,7 @@
 #include "leg_odometry/bloesch_ekf.h"
 #include "leg_odometry/contact_inekf.h"
 #include "leg_odometry/invariant_smoother.h"
+#include "leg_odometry/muse.h"
 #include "leg_odometry/lie.h"
 #include "leg_odometry/robot_model.h"
 #include "leg_odometry/urdf_kinematics.h"
@@ -499,4 +500,95 @@ TEST(InvariantSmoother, ContactLoopsFollowStaticContactRuns) {
     if (k > 10) EXPECT_GE(f.lastLoopFactors(), stance > 0 ? 1 : 0) << "step " << k;
   }
   EXPECT_GT(with_loops, static_cast<int>(data.size()) / 2);
+}
+
+// The simulator moves a foot instantly from its foothold to the nominal
+// swing position at lift-off, so the central-difference foot velocity is
+// wrong next to a contact change; mark those samples as swing.
+std::vector<sim::Sample> withoutContactTransitions(std::vector<sim::Sample> d) {
+  std::vector<sim::Sample> out = d;
+  for (size_t k = 0; k < d.size(); ++k)
+    for (size_t l = 0; l < d[k].feet.size(); ++l) {
+      const bool a = d[k > 0 ? k - 1 : k].feet[l].contact, b = d[k + 1 < d.size() ? k + 1 : k].feet[l].contact;
+      if (a != d[k].feet[l].contact || b != d[k].feet[l].contact) out[k].feet[l].contact = false;
+    }
+  return out;
+}
+
+// Eqs. 3-4: with exact kinematics the stance-leg mean is the IMU velocity
+// in IMU axes.
+TEST(Muse, LegOdometryVelocityIsImuVelocity) {
+  const sim::Gait gait;
+  const double dt = 0.0025;
+  const auto data = withoutContactTransitions(sim::simulate(gait, 3.0, dt));
+  double max_err = 0.0;
+  for (size_t k = 1; k + 1 < data.size(); ++k) {
+    Eigen::Vector3d v;
+    const int n = Muse::legOdometryVelocity(data[k].feet, data[k].gyro, &v);
+    if (n == 0) continue;
+    max_err = std::max(max_err, (v - data[k].R.transpose() * data[k].v).norm());
+  }
+  EXPECT_LT(max_err, 2e-3);
+}
+
+// The NLO and the XKF level a tilted initial attitude and estimate the gyro
+// bias components that gravity makes observable (x and y for a level IMU):
+// accelerometer only with XKF values that let the bias move, and the
+// default configuration (pseudo-magnetometer, P0 1e-12).
+TEST(Muse, AttitudeObserverLevelsAndEstimatesBias) {
+  for (const bool defaults : {false, true}) {
+    MuseParams p;
+    if (!defaults) {
+      p.use_pseudo_magnetometer = false;
+      p.xkf_p0 = 1e-4;
+      p.xkf_q = 1e-6;
+      p.xkf_r_acc = 1e-3;
+    }
+    Muse f(4, p);
+    NavState x0;
+    x0.R = expSO3(Eigen::Vector3d(0.08, -0.06, 0.0));
+    f.initialize(x0);
+    const Eigen::Vector3d bias(0.01, -0.02, 0.0);
+    const std::vector<FootMeasurement> feet(4);
+    // The bias loop of kp = 10, ki = 0.02 has a time constant of about 50 s.
+    for (int k = 0; k < 200000; ++k) f.step(bias, Eigen::Vector3d(0.0, 0.0, 9.81), 0.0025, feet, bias);
+    const Eigen::Vector3d up = f.state().R.transpose() * Eigen::Vector3d::UnitZ();
+    EXPECT_LT((up - Eigen::Vector3d::UnitZ()).norm(), 1e-3) << defaults;
+    EXPECT_LT((f.nloBias().head<2>() - bias.head<2>()).norm(), 1e-3) << defaults;
+    EXPECT_LT((f.state().gyro_bias.head<2>() - bias.head<2>()).norm(), 1e-3) << defaults;
+  }
+}
+
+// kp = 10 lets the NLO follow part of the body acceleration, so the
+// attitude error is a few 0.01 rad even without noise.
+TEST(Muse, NoiseFreeTrotTracksTruth) {
+  const sim::Gait gait;
+  const double dt = 0.0025;
+  const auto data = withoutContactTransitions(sim::simulate(gait, 8.0, dt));
+  for (const bool master : {false, true}) {
+    MuseParams p;
+    if (master) {
+      p.xkf_p0 = 1e-6;
+      p.xkf_q = 1e-6;
+      p.xkf_r_acc = 1e-3;
+      p.xkf_r_mag = 16.0;
+      p.fusion_q_pos.setConstant(1e-9);
+      p.fusion_q_vel.setConstant(1e-9);
+      p.fusion_r_vel.setConstant(1e-11);
+    }
+    Muse f(gait.legs, p);
+    NavState x0;
+    x0.R = data[0].R;
+    x0.v = data[0].v;
+    x0.p = data[0].p;
+    f.initialize(x0);
+    double max_pos = 0, max_att = 0;
+    for (size_t k = 1; k < data.size(); ++k) {
+      f.step(data[k - 1].gyro, data[k - 1].acc, dt, data[k].feet, data[k].gyro);
+      max_pos = std::max(max_pos, (f.state().p - data[k].p).norm());
+      max_att = std::max(max_att, logSO3(f.state().R.transpose() * data[k].R).norm());
+    }
+    EXPECT_LT(max_pos, 0.1) << (master ? "master" : "main");
+    EXPECT_LT(max_att, 0.05) << (master ? "master" : "main");
+  }
 }

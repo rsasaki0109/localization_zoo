@@ -1690,7 +1690,7 @@
       ]
     },
     {
-      "name": "Bloesch EKF / contact-aided InEKF / invariant smoother leg odometry",
+      "name": "Bloesch EKF / contact-aided InEKF / invariant smoother / P-MUSE leg odometry",
       "family": "Legged robot kinematic-inertial odometry",
       "scope": "Paper reimplementation",
       "signals": [
@@ -1699,7 +1699,7 @@
         "foot contact"
       ],
       "href": "papers/leg_odometry",
-      "summary": "Bloesch et al. (RSS 2012) observability-constrained EKF, Hartley et al. (IJRR 2020) right-invariant contact-aided InEKF and Yoon et al. (T-RO 2024) invariant smoother with slip rejection and contact loops, written from the papers with a URDF kinematics reader, for quadruped robots. On the ANYmal GrandTour CSVs of the IIT DLS proprioceptive benchmark (arXiv:2605.11674) with its evo metric, CYN-1 ATE is 1.43 m (Bloesch), 1.42 m (InEKF) and 1.20 m (smoother with slip rejection and contact loops) against 1.41 m (IEKF) and 1.36 m (invariant smoother) in the paper's Table I; with the benchmark code's choices as opt-in flags, the InEKF reproduces the authors' trajectory to 3e-8 m.",
+      "summary": "Bloesch et al. (RSS 2012) observability-constrained EKF, Hartley et al. (IJRR 2020) right-invariant contact-aided InEKF and Yoon et al. (T-RO 2024) invariant smoother with slip rejection and contact loops, and Nisticò et al. (RA-L 2025) proprioceptive MUSE, written from the papers with a URDF kinematics reader, for quadruped robots. On the ANYmal GrandTour CSVs of the IIT DLS proprioceptive benchmark (arXiv:2605.11674) with its evo metric, CYN-1 ATE is 1.43 m (Bloesch), 1.42 m (InEKF) and 1.20 m (smoother with slip rejection and contact loops) against 1.41 m (IEKF) and 1.36 m (invariant smoother) in the paper's Table I; with the benchmark code's choices as opt-in flags, the InEKF reproduces the authors' trajectory to 3e-8 m. P-MUSE with the public code's ANYmal values drifts in heading (CYN-1 32.1 m against 2.27 m in Table I), and so does the public attitude code itself.",
       "tags": [
         "anymal",
         "ekf",
@@ -1709,6 +1709,8 @@
         "invariant-smoother",
         "leg-odometry",
         "legged-robot",
+        "muse",
+        "nonlinear-observer",
         "observability",
         "quadruped",
         "slip-rejection",

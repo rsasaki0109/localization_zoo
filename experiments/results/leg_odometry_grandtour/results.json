@@ -175,6 +175,66 @@
           "path_length_m": 295.70721525939734,
           "us_per_step": 457.08749,
           "command": "leg_odometry_cli --method is --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --window 1"
+        },
+        "is_benchmark_sr": {
+          "ate_m": 1.2033047409212723,
+          "rpe_1m_m": 0.04437494929130504,
+          "rpe_1f_m": 0.0005214278465819949,
+          "rpe_1m_rot_part": 0.14717577834934265,
+          "rpe_1f_rot_part": 0.0020361643328518915,
+          "rpe_1m_deg": 5.971368163948709,
+          "rpe_1m_deg_body_aligned": 0.44459910787921797,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 654.489536,
+          "command": "leg_odometry_cli --method is --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --window 3 --slip-rejection --foot-slip 1.25e-4"
+        },
+        "is_benchmark_cl": {
+          "ate_m": 1.4213372310392811,
+          "rpe_1m_m": 0.05621464719705112,
+          "rpe_1f_m": 0.0005479323706000953,
+          "rpe_1m_rot_part": 0.15008887645923574,
+          "rpe_1f_rot_part": 0.002043788352691987,
+          "rpe_1m_deg": 6.0898380595951185,
+          "rpe_1m_deg_body_aligned": 0.46072655891923836,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 759.397091,
+          "command": "leg_odometry_cli --method is --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --window 3 --contact-loop"
+        },
+        "muse_main": {
+          "ate_m": 32.13310585698576,
+          "rpe_1m_m": 0.07461041298039503,
+          "rpe_1f_m": 0.0006579355141611352,
+          "rpe_1m_rot_part": 0.15343581436569373,
+          "rpe_1f_rot_part": 0.0020097651770886638,
+          "rpe_1m_deg": 6.225314930423328,
+          "rpe_1m_deg_body_aligned": 1.789520825118212,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 10.267676,
+          "command": "leg_odometry_cli --method muse --muse-config main"
+        },
+        "muse_master": {
+          "ate_m": 17.31237034681336,
+          "rpe_1m_m": 0.07447466146116298,
+          "rpe_1f_m": 0.0006588089262151459,
+          "rpe_1m_rot_part": 0.1807090591073579,
+          "rpe_1f_rot_part": 0.0023695195230725463,
+          "rpe_1m_deg": 7.340796817279469,
+          "rpe_1m_deg_body_aligned": 4.286217125232219,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 9.57809597,
+          "command": "leg_odometry_cli --method muse --muse-config master"
+        },
+        "muse_main_kp0.1": {
+          "ate_m": 26.89369863588282,
+          "rpe_1m_m": 0.07478824044056538,
+          "rpe_1f_m": 0.0006579231711277462,
+          "rpe_1m_rot_part": 0.1503216944633001,
+          "rpe_1f_rot_part": 0.002005843225472765,
+          "rpe_1m_deg": 6.098790371382904,
+          "rpe_1m_deg_body_aligned": 1.2078727696692764,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 9.43690529,
+          "command": "leg_odometry_cli --method muse --muse-config main --muse-kp 0.1"
         }
       }
     },
@@ -350,6 +410,66 @@
           "path_length_m": 319.573236483277,
           "us_per_step": 442.955725,
           "command": "leg_odometry_cli --method is --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --window 1"
+        },
+        "is_benchmark_sr": {
+          "ate_m": 1.246328203936115,
+          "rpe_1m_m": 0.07766217329736333,
+          "rpe_1f_m": 0.0005213041888568564,
+          "rpe_1m_rot_part": 0.29798246163117736,
+          "rpe_1f_rot_part": 0.0023648694929724275,
+          "rpe_1m_deg": 12.271047945465241,
+          "rpe_1m_deg_body_aligned": 0.5230574648764926,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 651.517979,
+          "command": "leg_odometry_cli --method is --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --window 3 --slip-rejection --foot-slip 1.25e-4"
+        },
+        "is_benchmark_cl": {
+          "ate_m": 0.8615698534204463,
+          "rpe_1m_m": 0.08435494822536095,
+          "rpe_1f_m": 0.0005906771560866731,
+          "rpe_1m_rot_part": 0.29600429761423536,
+          "rpe_1f_rot_part": 0.0023697067166523742,
+          "rpe_1m_deg": 12.180542875010545,
+          "rpe_1m_deg_body_aligned": 0.7241885641129225,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 751.971572,
+          "command": "leg_odometry_cli --method is --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --window 3 --contact-loop"
+        },
+        "muse_main": {
+          "ate_m": 6.182114508296252,
+          "rpe_1m_m": 0.09373259042057477,
+          "rpe_1f_m": 0.000618585126468796,
+          "rpe_1m_rot_part": 0.31391802414972736,
+          "rpe_1f_rot_part": 0.0023429989444803544,
+          "rpe_1m_deg": 12.945513867957898,
+          "rpe_1m_deg_body_aligned": 0.6558952342796467,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 7.8449072,
+          "command": "leg_odometry_cli --method muse --muse-config main"
+        },
+        "muse_master": {
+          "ate_m": 13.774157704148895,
+          "rpe_1m_m": 0.09439856102808789,
+          "rpe_1f_m": 0.000618935540331609,
+          "rpe_1m_rot_part": 0.4619786865098736,
+          "rpe_1f_rot_part": 0.0025644870585649006,
+          "rpe_1m_deg": 19.19918856088463,
+          "rpe_1m_deg_body_aligned": 14.266651294568053,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 6.99605831,
+          "command": "leg_odometry_cli --method muse --muse-config master"
+        },
+        "muse_main_kp0.1": {
+          "ate_m": 3.0409537779673776,
+          "rpe_1m_m": 0.09374560200326645,
+          "rpe_1f_m": 0.0006185834655206799,
+          "rpe_1m_rot_part": 0.31396490988263315,
+          "rpe_1f_rot_part": 0.0023437759603852815,
+          "rpe_1m_deg": 12.948105251393057,
+          "rpe_1m_deg_body_aligned": 0.5924005156425065,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 8.21354472,
+          "command": "leg_odometry_cli --method muse --muse-config main --muse-kp 0.1"
         }
       }
     }

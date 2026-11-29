@@ -85,6 +85,9 @@ class InvariantSmoother {
   int lastIterations() const { return last_iterations_; }
   // Number of contact loop factors in the last optimisation.
   int lastLoopFactors() const { return last_loops_; }
+  // Number of (interval, foot) pairs given the slip covariance (Sec. V-A) in
+  // the last optimisation.
+  int lastSlipFactors() const { return last_slips_; }
 
   // Error-state indices of one state.
   static constexpr int kPhi = 0, kV = 3, kP = 6, kD = 9;
@@ -147,6 +150,7 @@ class InvariantSmoother {
   double pending_dt_ = 0.0;
   int last_iterations_ = 0;
   int last_loops_ = 0;
+  int last_slips_ = 0;
 };
 
 }  // namespace leg_odometry

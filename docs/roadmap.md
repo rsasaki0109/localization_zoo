@@ -10,6 +10,40 @@ gap to a paper is either closed or explained. Writing a paper is not a goal.
 
 ## 1. Where things stand
 
+### Leg odometry for legged robots (2026-11-29)
+
+At the owner's request, a first legged-robot family:
+[`papers/leg_odometry`](../papers/leg_odometry/README.md). It contains:
+- the Bloesch et al. RSS 2012 observability-constrained EKF;
+- the Hartley et al. IJRR 2020 contact-aided InEKF;
+- a URDF kinematics reader for quadrupeds and humanoids.
+
+Benchmark: the ANYmal GrandTour CSVs of the IIT DLS proprioceptive benchmark
+(arXiv:2605.11674, Table I on CYN-1), with its evo protocol ported to numpy and
+checked against evo. One noise set for both sequences.
+
+ATE:
+- Bloesch: CYN-1 1.431 m against 1.406 m (IEKF) and 1.363 m (smoother) in
+  Table I; ARC-3 0.855 m.
+- Bloesch without the Sec. IV-B constraint: 9.99 / 5.19 m.
+- InEKF: CYN-1 5.65 m, from a yaw drift; ARC-3 1.94 m.
+
+Negative and open findings:
+- The InEKF yaw drift grows with the IMU noise.
+- Bloesch with Hartley's Table 1 noise diverges unless bias estimation is
+  off.
+- The authors' distributed IEKF trajectory scores 23.9 m on CYN-1 (Table I:
+  1.41 m).
+- Table I's "RPE [°]" row is evo's unitless `rot_part`, and it depends on the
+  output frame.
+
+Out of the LiDAR scope of CONTRIBUTING.md; kept, like the IMU modules, as a
+separate track with its own benchmark. Next steps:
+- a humanoid benchmark (none with published kinematic-inertial numbers found
+  yet);
+- flat-foot (6-DoF) contacts;
+- running the authors' InEKF on CYN-1 to settle the 23.9 m vs 1.41 m gap.
+
 ### Table 6 pins for ELO and InTEn-LOAM (2026-11-05)
 
 At the owner's decision, Table 6 now pins:
@@ -1168,3 +1202,6 @@ independent. Each item says what "done" means.
 - Is NCLT the second benchmark to grow (Phase 3), or is another dataset
   preferred?
 - Priority between speed (item 5) and bindings (item 7).
+- Leg odometry: which humanoid dataset to adopt (HR²-KILO, LIKO once released,
+  or a GrandTour-style conversion of another platform), and whether the
+  benchmark's InEKF should be built and run here to explain its CYN-1 gap.

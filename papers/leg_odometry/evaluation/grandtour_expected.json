@@ -1,0 +1,168 @@
+{
+  "note": "Drift check for grandtour_benchmark.py check. Authors' trajectories are fixed files (exact); the filters are run by this repository. Relative tolerance absorbs compiler and CPU differences.",
+  "tolerance_rel": 0.001,
+  "sequences": {
+    "CYN-1": {
+      "authors": {
+        "MUSE": {
+          "ate_m": 2.269518,
+          "rpe_1m_m": 0.072222,
+          "rpe_1f_m": 0.000672,
+          "rpe_1m_rot_part": 0.57777,
+          "rpe_1f_rot_part": 0.002605,
+          "rpe_1m_deg": 25.49614,
+          "rpe_1m_deg_body_aligned": 0.412516
+        },
+        "IEKF": {
+          "ate_m": 23.921438,
+          "rpe_1m_m": 0.63169,
+          "rpe_1f_m": 0.013484,
+          "rpe_1m_rot_part": 2.219992,
+          "rpe_1f_rot_part": 0.041097,
+          "rpe_1m_deg": 107.174642,
+          "rpe_1m_deg_body_aligned": 106.709787
+        },
+        "IS": {
+          "ate_m": 1.363114,
+          "rpe_1m_m": 0.042462,
+          "rpe_1f_m": 0.001965,
+          "rpe_1m_rot_part": 0.565026,
+          "rpe_1f_rot_part": 0.002614,
+          "rpe_1m_deg": 25.243741,
+          "rpe_1m_deg_body_aligned": 0.498351
+        }
+      },
+      "variants": {
+        "inekf_benchmark": {
+          "ate_m": 5.64513,
+          "rpe_1m_m": 0.048098,
+          "rpe_1f_m": 0.000547,
+          "rpe_1m_rot_part": 0.148374,
+          "rpe_1f_rot_part": 0.002037,
+          "rpe_1m_deg": 6.020271,
+          "rpe_1m_deg_body_aligned": 0.690088
+        },
+        "bloesch_benchmark": {
+          "ate_m": 1.431429,
+          "rpe_1m_m": 0.055248,
+          "rpe_1f_m": 0.000549,
+          "rpe_1m_rot_part": 0.147109,
+          "rpe_1f_rot_part": 0.002045,
+          "rpe_1m_deg": 5.968738,
+          "rpe_1m_deg_body_aligned": 0.468535
+        },
+        "bloesch_benchmark_no_oc": {
+          "ate_m": 9.988751,
+          "rpe_1m_m": 0.203264,
+          "rpe_1f_m": 0.004511,
+          "rpe_1m_rot_part": 0.141325,
+          "rpe_1f_rot_part": 0.002079,
+          "rpe_1m_deg": 5.733496,
+          "rpe_1m_deg_body_aligned": 1.000805
+        },
+        "inekf_hartley_table1": {
+          "ate_m": 28.133455,
+          "rpe_1m_m": 0.048665,
+          "rpe_1f_m": 0.000595,
+          "rpe_1m_rot_part": 0.15752,
+          "rpe_1f_rot_part": 0.002041,
+          "rpe_1m_deg": 6.392825,
+          "rpe_1m_deg_body_aligned": 2.361296
+        },
+        "bloesch_hartley_table1": {
+          "diverged": true
+        },
+        "bloesch_hartley_table1_no_bias": {
+          "ate_m": 2.03847,
+          "rpe_1m_m": 0.041997,
+          "rpe_1f_m": 0.000592,
+          "rpe_1m_rot_part": 0.14879,
+          "rpe_1f_rot_part": 0.002033,
+          "rpe_1m_deg": 6.036452,
+          "rpe_1m_deg_body_aligned": 0.401432
+        }
+      }
+    },
+    "ARC-3": {
+      "authors": {
+        "MUSE": {
+          "ate_m": 1.243732,
+          "rpe_1m_m": 0.084558,
+          "rpe_1f_m": 0.000618,
+          "rpe_1m_rot_part": 1.152868,
+          "rpe_1f_rot_part": 0.00419,
+          "rpe_1m_deg": 56.470099,
+          "rpe_1m_deg_body_aligned": 0.426841
+        },
+        "IEKF": {
+          "ate_m": 0.900464,
+          "rpe_1m_m": 0.068849,
+          "rpe_1f_m": 0.000585,
+          "rpe_1m_rot_part": 1.079738,
+          "rpe_1f_rot_part": 0.004174,
+          "rpe_1m_deg": 53.209212,
+          "rpe_1m_deg_body_aligned": 0.780534
+        },
+        "IS": {
+          "ate_m": 0.894296,
+          "rpe_1m_m": 0.070255,
+          "rpe_1f_m": 0.000721,
+          "rpe_1m_rot_part": 1.102935,
+          "rpe_1f_rot_part": 0.004227,
+          "rpe_1m_deg": 54.276097,
+          "rpe_1m_deg_body_aligned": 0.791606
+        }
+      },
+      "variants": {
+        "inekf_benchmark": {
+          "ate_m": 1.940433,
+          "rpe_1m_m": 0.084079,
+          "rpe_1f_m": 0.00057,
+          "rpe_1m_rot_part": 0.295723,
+          "rpe_1f_rot_part": 0.002367,
+          "rpe_1m_deg": 12.159696,
+          "rpe_1m_deg_body_aligned": 0.744697
+        },
+        "bloesch_benchmark": {
+          "ate_m": 0.854995,
+          "rpe_1m_m": 0.083882,
+          "rpe_1f_m": 0.000592,
+          "rpe_1m_rot_part": 0.29923,
+          "rpe_1f_rot_part": 0.00237,
+          "rpe_1m_deg": 12.319744,
+          "rpe_1m_deg_body_aligned": 0.742385
+        },
+        "bloesch_benchmark_no_oc": {
+          "ate_m": 5.193562,
+          "rpe_1m_m": 0.200036,
+          "rpe_1f_m": 0.005984,
+          "rpe_1m_rot_part": 0.284964,
+          "rpe_1f_rot_part": 0.002476,
+          "rpe_1m_deg": 11.702751,
+          "rpe_1m_deg_body_aligned": 2.057955
+        },
+        "inekf_hartley_table1": {
+          "ate_m": 14.208024,
+          "rpe_1m_m": 0.084133,
+          "rpe_1f_m": 0.000589,
+          "rpe_1m_rot_part": 0.310794,
+          "rpe_1f_rot_part": 0.002377,
+          "rpe_1m_deg": 12.743201,
+          "rpe_1m_deg_body_aligned": 4.701534
+        },
+        "bloesch_hartley_table1": {
+          "diverged": true
+        },
+        "bloesch_hartley_table1_no_bias": {
+          "ate_m": 1.348686,
+          "rpe_1m_m": 0.079241,
+          "rpe_1f_m": 0.00058,
+          "rpe_1m_rot_part": 0.284684,
+          "rpe_1f_rot_part": 0.002364,
+          "rpe_1m_deg": 11.673209,
+          "rpe_1m_deg_body_aligned": 0.435062
+        }
+      }
+    }
+  }
+}

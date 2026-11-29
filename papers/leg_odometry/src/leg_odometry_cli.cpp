@@ -40,6 +40,7 @@ void usage() {
          "  Invariant smoother (--method is): --window N (default 3) --max-iterations N (10)\n"
          "  --max-backtracking N (3) --slip-rejection --contact-loop --foot-slip V\n"
          "  --is-foot-swing V (swing-foot density, not in the paper; default 1)\n"
+         "  --is-min-interval S (merge measurements closer than S, not in the paper; 1e-3)\n"
          "  Not in the papers, default off (IIT DLS benchmark IEKF choices, for ablation):\n"
          "  --no-imu-lever-arm        foot vectors from the base origin, IMU axes\n"
          "  --inekf-first-order       InEKF: Phi = I + A dt, Q_d = Adj Qc Adj^T dt\n"
@@ -101,6 +102,7 @@ int main(int argc, char** argv) {
       else if (a == "--contact-loop") is_params.contact_loop = true;
       else if (a == "--foot-slip") is_params.foot_slip = num();
       else if (a == "--is-foot-swing") is_params.foot_swing = num();
+      else if (a == "--is-min-interval") is_params.min_state_interval = num();
       else if (a == "--oc-projection") oc_projection = true;
       else if (a == "--no-bias") biases = false;
       else if (a == "--no-imu-lever-arm") no_lever_arm = true;

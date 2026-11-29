@@ -59,19 +59,20 @@ void InvariantSmoother::initialize(const NavState& state, const std::vector<Foot
   for (int i = 0; i < n_; ++i) n.d[i] = n.nav.p + n.nav.R * feet[i].position;
   nodes_.clear();
   nodes_.push_back(n);
+  pending_dt_ = 0.0;
 
   // eq. (54): prior on R, v, p and the biases, none on the feet.
   const int D = dim();
   const LegOdometryPrior& pr = params_.prior;
   prior_.lin = n;
-  prior_.r = Eigen::VectorXd::Zero(D);
-  prior_.H = Eigen::MatrixXd::Zero(D, D);
+  prior_.r = Eigen::VectorXd::Zero(15);
+  prior_.J = Eigen::MatrixXd::Zero(15, D);
   for (int k = 0; k < 3; ++k) {
-    prior_.H(kPhi + k, kPhi + k) = 1.0 / pr.orientation;
-    prior_.H(kV + k, kV + k) = 1.0 / pr.velocity;
-    prior_.H(kP + k, kP + k) = 1.0 / pr.position;
-    prior_.H(idxBg() + k, idxBg() + k) = 1.0 / std::max(params_.estimate_biases ? pr.gyro_bias : 0.0, kFloor);
-    prior_.H(idxBa() + k, idxBa() + k) = 1.0 / std::max(params_.estimate_biases ? pr.acc_bias : 0.0, kFloor);
+    prior_.J(k, kPhi + k) = 1.0 / std::sqrt(pr.orientation);
+    prior_.J(3 + k, kV + k) = 1.0 / std::sqrt(pr.velocity);
+    prior_.J(6 + k, kP + k) = 1.0 / std::sqrt(pr.position);
+    prior_.J(9 + k, idxBg() + k) = 1.0 / std::sqrt(std::max(params_.estimate_biases ? pr.gyro_bias : 0.0, kFloor));
+    prior_.J(12 + k, idxBa() + k) = 1.0 / std::sqrt(std::max(params_.estimate_biases ? pr.acc_bias : 0.0, kFloor));
   }
   last_iterations_ = 0;
   last_loops_ = 0;
@@ -238,12 +239,11 @@ double InvariantSmoother::evaluate(const std::deque<Node>& nodes, const Structur
 
   // Prior / marginalised prior on the oldest state (eqs. 54, 72): J = I.
   {
-    const Eigen::VectorXd rho = boxminus(nodes[0], prior_.lin) + prior_.r;
-    const Eigen::VectorXd Hr = prior_.H * rho;
-    cost += rho.dot(Hr);
+    const Eigen::VectorXd rho = prior_.r + prior_.J * boxminus(nodes[0], prior_.lin);
+    cost += rho.squaredNorm();
     if (lin) {
-      H->block(0, 0, D, D) += prior_.H;
-      g->segment(0, D) += Hr;
+      H->block(0, 0, D, D) += prior_.J.transpose() * prior_.J;
+      g->segment(0, D) += prior_.J.transpose() * rho;
     }
   }
   // Propagation (eq. 64): r = Log(X_{i+1} f(X_i)^-1) linearised as
@@ -333,6 +333,9 @@ void InvariantSmoother::optimize() {
       if (trial_cost <= cost || b >= params_.max_backtracking) break;
       alpha *= params_.backtracking_rate;
     }
+    // Not stated in the paper: when backtracking finds no step that lowers
+    // the cost, keep the current estimate and stop.
+    if (!(trial_cost <= cost)) break;
     nodes_ = trial;
     const double change = std::abs(cost - trial_cost) / std::max(cost, 1e-300);
     if (change <= params_.cost_tolerance || it + 1 == params_.max_iterations) break;
@@ -382,9 +385,30 @@ void InvariantSmoother::marginalizeOldest() {
   Eigen::MatrixXd Hm = H11 - H01.transpose() * X.leftCols(D);
   Hm = 0.5 * (Hm + Hm.transpose());
   const Eigen::VectorXd gm = g.segment(D, D) - H01.transpose() * X.col(D);
+  // Square-root form of the marginal: Hm = J^T J, gm = J^T r, from the
+  // eigen-decomposition in Jacobi-scaled coordinates, dropping eigenvalues
+  // that are not clearly positive (round-off makes the Schur complement of
+  // a ~1e15-conditioned system slightly indefinite).
+  const Eigen::VectorXd s = Hm.diagonal().cwiseAbs().cwiseMax(1e-300).cwiseSqrt().cwiseInverse();
+  const Eigen::MatrixXd Hs = s.asDiagonal() * Hm * s.asDiagonal();
+  const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es(0.5 * (Hs + Hs.transpose()));
+  const double tol = 1e-10 * std::max(es.eigenvalues().maxCoeff(), 1e-300);
+  std::vector<int> keep;
+  for (int k = 0; k < D; ++k)
+    if (es.eigenvalues()(k) > tol) keep.push_back(k);
+  const int K = static_cast<int>(keep.size());
+  Eigen::MatrixXd J(K, D);
+  Eigen::VectorXd r(K);
+  const Eigen::VectorXd gs = s.asDiagonal() * gm;
+  for (int m = 0; m < K; ++m) {
+    const double lam = es.eigenvalues()(keep[m]);
+    const Eigen::VectorXd u = es.eigenvectors().col(keep[m]);
+    J.row(m) = std::sqrt(lam) * (u.transpose() * s.cwiseInverse().asDiagonal());
+    r(m) = u.dot(gs) / std::sqrt(lam);
+  }
   prior_.lin = nodes_[1];
-  prior_.H = Hm;
-  prior_.r = spdSolve(Hm, gm);
+  prior_.J = J;
+  prior_.r = r;
   nodes_.pop_front();
 }
 
@@ -393,6 +417,13 @@ void InvariantSmoother::addMeasurement(const Eigen::Vector3d& gyro, const Eigen:
   if (nodes_.empty()) throw std::logic_error("InvariantSmoother::addMeasurement before initialize");
   if (static_cast<int>(feet.size()) != n_) throw std::invalid_argument("InvariantSmoother: wrong foot count");
   if (!(dt > 0.0)) return;
+  dt += pending_dt_;
+  if (dt < params_.min_state_interval) {
+    pending_dt_ = dt;
+    last_iterations_ = 0;
+    return;
+  }
+  pending_dt_ = 0.0;
   Node& last = nodes_.back();
   last.gyro = gyro;
   last.acc = acc;

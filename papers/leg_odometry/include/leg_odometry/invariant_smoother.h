@@ -55,6 +55,12 @@ struct InvariantSmootherParams {
   // contact.  The paper keeps all N feet in the state (e in R^{15+3N}) but
   // only discusses feet in contact; a swing foot is let move freely.
   double foot_swing = 1.0;  // [(m/s)^2 s]
+  // Not in the paper: a measurement closer than this to the newest state
+  // (duplicated time stamps; 15 rows of CYN-1, 3 of ARC-3) adds no state:
+  // its interval is carried to the next measurement.  A near-zero interval
+  // gives a near-singular propagation covariance that breaks the Gauss-Newton
+  // step of the window.
+  double min_state_interval = 1e-3;  // [s]
 };
 
 class InvariantSmoother {
@@ -96,12 +102,15 @@ class InvariantSmoother {
     Eigen::Vector3d gyro = Eigen::Vector3d::Zero(), acc = Eigen::Vector3d::Zero();
     double dt = 0.0;
   };
-  // Quadratic prior on the oldest node: cost (D + e + r)^T H (D + e + r),
-  // D = [Log(X Xlin^-1); x - xlin] (eqs. 71-72); the initial prior is the
-  // same form with r = 0 and H = P0^-1 on R, v, p and the biases (eq. 54).
+  // Prior on the oldest node in square-root form (eqs. 71-72):
+  // cost |r + J (D + e)|^2 with D = [Log(X Xlin^-1); x - xlin].  The initial
+  // prior (eq. 54) is J = P0^-1/2 on R, v, p and the biases, r = 0.  After
+  // marginalisation J and r come from the eigen-decomposition of the Schur
+  // complement, keeping only positive eigenvalues, so the cost stays a sum
+  // of squares.
   struct Prior {
     Node lin;
-    Eigen::MatrixXd H;
+    Eigen::MatrixXd J;
     Eigen::VectorXd r;
   };
 
@@ -135,6 +144,7 @@ class InvariantSmoother {
   InvariantSmootherParams params_;
   std::deque<Node> nodes_;
   Prior prior_;
+  double pending_dt_ = 0.0;
   int last_iterations_ = 0;
   int last_loops_ = 0;
 };

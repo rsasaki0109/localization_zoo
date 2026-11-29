@@ -28,6 +28,9 @@ from source, that code gives 1.405668 m ATE on CYN-1, equal to Table I
 | `inekf_benchmark_authors_parity` | 1.406 | 0.0431 | 0.000544 | 0.147 | 0.002041 | 0.491 | 27.3 |
 | `bloesch_benchmark_oc_projection` | 1.485 | 0.0585 | 0.000555 | 0.148 | 0.002050 | 0.635 | 41.8 |
 | `bloesch_hartley_table1_oc_projection` | 7.527 | 0.1344 | 0.004225 | 0.116 | 0.002075 | 0.689 | 42.2 |
+| `is_benchmark` | 1.422 | 0.0563 | 0.000548 | 0.150 | 0.002044 | 0.459 | 890.7 |
+| `is_benchmark_sr_cl` | 1.203 | 0.0462 | 0.000521 | 0.146 | 0.002036 | 0.445 | 994.1 |
+| `is_benchmark_window1` | 1.421 | 0.0563 | 0.000548 | 0.150 | 0.002044 | 0.459 | 457.1 |
 
 ## ARC-3
 
@@ -45,3 +48,6 @@ from source, that code gives 1.405668 m ATE on CYN-1, equal to Table I
 | `inekf_benchmark_authors_parity` | 0.900 | 0.0688 | 0.000585 | 0.320 | 0.002356 | 0.781 | 27.5 |
 | `bloesch_benchmark_oc_projection` | 0.867 | 0.0874 | 0.000606 | 0.295 | 0.002376 | 1.048 | 48.2 |
 | `bloesch_hartley_table1_oc_projection` | 3.235 | 0.1763 | 0.003084 | 0.275 | 0.002406 | 1.293 | 45.6 |
+| `is_benchmark` | 0.861 | 0.0843 | 0.000591 | 0.296 | 0.002370 | 0.722 | 899.1 |
+| `is_benchmark_sr_cl` | 1.246 | 0.0777 | 0.000521 | 0.298 | 0.002365 | 0.523 | 992.2 |
+| `is_benchmark_window1` | 0.861 | 0.0843 | 0.000591 | 0.296 | 0.002370 | 0.723 | 443.0 |

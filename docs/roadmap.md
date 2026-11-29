@@ -16,6 +16,7 @@ At the owner's request, a first legged-robot family:
 [`papers/leg_odometry`](../papers/leg_odometry/README.md). It contains:
 - the Bloesch et al. RSS 2012 observability-constrained EKF;
 - the Hartley et al. IJRR 2020 contact-aided InEKF;
+- the Yoon et al. T-RO 2024 invariant smoother (added later the same day);
 - a URDF kinematics reader for the quadruped legs.
 
 Quadrupeds only: humanoids are out of scope until a public dataset with
@@ -29,6 +30,9 @@ ATE:
 - Bloesch: CYN-1 1.431 m against 1.406 m (IEKF) and 1.363 m (smoother) in
   Table I; ARC-3 0.855 m.
 - InEKF: CYN-1 1.422 m; ARC-3 0.860 m.
+- Invariant smoother, window 3: 1.422 / 0.861 m, the same as the InEKF. With
+  slip rejection and contact loop: 1.203 m on CYN-1 (lowest; authors' IS
+  1.363 m), 1.246 m on ARC-3 (worse, while RPE and rotation improve).
 - Bloesch without the Sec. IV-B constraint: 9.99 / 5.19 m.
 
 Findings:

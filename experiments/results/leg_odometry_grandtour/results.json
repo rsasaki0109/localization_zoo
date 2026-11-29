@@ -139,6 +139,42 @@
           "path_length_m": 295.70721525939734,
           "us_per_step": 42.1705242,
           "command": "leg_odometry_cli --method bloesch --gyro 4e-6 --acc 1.6e-3 --foot-contact 2.5e-3 --gyro-bias 1e-6 --acc-bias 1e-6 --encoder 3.0462e-4 --oc-projection"
+        },
+        "is_benchmark": {
+          "ate_m": 1.4215035488311047,
+          "rpe_1m_m": 0.05625137729459751,
+          "rpe_1f_m": 0.0005478025738640602,
+          "rpe_1m_rot_part": 0.14983989148298824,
+          "rpe_1f_rot_part": 0.0020437890732055574,
+          "rpe_1m_deg": 6.079728479567556,
+          "rpe_1m_deg_body_aligned": 0.4593034171106357,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 890.724731,
+          "command": "leg_odometry_cli --method is --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --window 3"
+        },
+        "is_benchmark_sr_cl": {
+          "ate_m": 1.203373140100671,
+          "rpe_1m_m": 0.04619088001876052,
+          "rpe_1f_m": 0.000521417892494979,
+          "rpe_1m_rot_part": 0.14617723456489484,
+          "rpe_1f_rot_part": 0.0020361639740978485,
+          "rpe_1m_deg": 5.930914904608547,
+          "rpe_1m_deg_body_aligned": 0.4448313646164652,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 994.079877,
+          "command": "leg_odometry_cli --method is --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --window 3 --slip-rejection --contact-loop --foot-slip 1.25e-4"
+        },
+        "is_benchmark_window1": {
+          "ate_m": 1.421353600589756,
+          "rpe_1m_m": 0.056250247090623706,
+          "rpe_1f_m": 0.0005478491048845751,
+          "rpe_1m_rot_part": 0.1499007747691794,
+          "rpe_1f_rot_part": 0.0020437854793630456,
+          "rpe_1m_deg": 6.082176143515953,
+          "rpe_1m_deg_body_aligned": 0.45936600296262475,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 457.08749,
+          "command": "leg_odometry_cli --method is --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --window 1"
         }
       }
     },
@@ -278,6 +314,42 @@
           "path_length_m": 319.573236483277,
           "us_per_step": 45.5963104,
           "command": "leg_odometry_cli --method bloesch --gyro 4e-6 --acc 1.6e-3 --foot-contact 2.5e-3 --gyro-bias 1e-6 --acc-bias 1e-6 --encoder 3.0462e-4 --oc-projection"
+        },
+        "is_benchmark": {
+          "ate_m": 0.8614372487004511,
+          "rpe_1m_m": 0.08433736232375058,
+          "rpe_1f_m": 0.0005907407666215129,
+          "rpe_1m_rot_part": 0.2959133479750715,
+          "rpe_1f_rot_part": 0.0023697074736898516,
+          "rpe_1m_deg": 12.176714237803257,
+          "rpe_1m_deg_body_aligned": 0.7219459465010628,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 899.138264,
+          "command": "leg_odometry_cli --method is --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --window 3"
+        },
+        "is_benchmark_sr_cl": {
+          "ate_m": 1.246439259590349,
+          "rpe_1m_m": 0.07766166456778827,
+          "rpe_1f_m": 0.0005213004068359262,
+          "rpe_1m_rot_part": 0.2979824642913557,
+          "rpe_1f_rot_part": 0.0023648694250476623,
+          "rpe_1m_deg": 12.271048053183838,
+          "rpe_1m_deg_body_aligned": 0.5230633743106552,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 992.236627,
+          "command": "leg_odometry_cli --method is --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --window 3 --slip-rejection --contact-loop --foot-slip 1.25e-4"
+        },
+        "is_benchmark_window1": {
+          "ate_m": 0.861357125846833,
+          "rpe_1m_m": 0.08432853460147324,
+          "rpe_1f_m": 0.0005905803426107815,
+          "rpe_1m_rot_part": 0.29598294362611943,
+          "rpe_1f_rot_part": 0.002369700767725102,
+          "rpe_1m_deg": 12.179498000752082,
+          "rpe_1m_deg_body_aligned": 0.7233478045494861,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 442.955725,
+          "command": "leg_odometry_cli --method is --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --window 1"
         }
       }
     }

@@ -165,7 +165,7 @@ available independently of the LiDAR odometry leaderboard:
 | Validation | Recorded result | Evidence and commands |
 |---|---|---|
 | BROAD orientation benchmark, all 39 trials | VQF defaults: 0.70° inclination RMSE (6D), 2.30° total RMSE (9D) | [Full filter comparison](docs/attitude_benchmark.md) · [reproduce](papers/attitude_estimation/README.md#usage) · [saved results](experiments/results/broad_attitude_benchmark.json) |
-| ANYmal GrandTour leg odometry (IMU + joint encoders + contacts) | Bloesch EKF: 1.43 m ATE on CYN-1 (paper Table I: 1.41 m IEKF, 1.36 m smoother) | [Results](docs/leg_odometry_benchmark.md) · [reproduce](papers/leg_odometry/README.md#usage) · [saved results](experiments/results/leg_odometry_grandtour/results.json) |
+| ANYmal GrandTour leg odometry (IMU + joint encoders + contacts) | CYN-1 ATE: invariant smoother with slip rejection 1.20 m, Bloesch EKF 1.43 m (paper Table I: 1.41 m IEKF, 1.36 m smoother) | [Results](docs/leg_odometry_benchmark.md) · [reproduce](papers/leg_odometry/README.md#usage) · [saved results](experiments/results/leg_odometry_grandtour/results.json) |
 | TUM VI static IMU, Allan variance | Paper-protocol noise / random-walk fits: 0.96–1.01× the published values | [Results](docs/allan_variance.md) · [reproduce](papers/allan_variance/README.md) · [saved results](experiments/results/tumvi_allan_variance.json) |
 | Public synchronized LiDAR–IMU windows | IMU-on/off comparisons on HDL-400 and NCLT; mechanism evidence with mixed outcomes | [Comparison and limitations](docs/benchmark_overview.md) · [HDL-400 results](docs/benchmarks/lio_imu_public/hdl_400_lio_imu_validation_summary.json) · [NCLT results](docs/benchmarks/lio_imu_public/nclt_2013_01_10_120_lio_imu_validation_summary.json) |
 

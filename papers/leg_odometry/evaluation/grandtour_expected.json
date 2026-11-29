@@ -107,6 +107,33 @@
           "rpe_1f_rot_part": 0.002075,
           "rpe_1m_deg": 4.717628,
           "rpe_1m_deg_body_aligned": 0.689484
+        },
+        "is_benchmark": {
+          "ate_m": 1.421504,
+          "rpe_1m_m": 0.056251,
+          "rpe_1f_m": 0.000548,
+          "rpe_1m_rot_part": 0.14984,
+          "rpe_1f_rot_part": 0.002044,
+          "rpe_1m_deg": 6.079728,
+          "rpe_1m_deg_body_aligned": 0.459303
+        },
+        "is_benchmark_sr_cl": {
+          "ate_m": 1.203373,
+          "rpe_1m_m": 0.046191,
+          "rpe_1f_m": 0.000521,
+          "rpe_1m_rot_part": 0.146177,
+          "rpe_1f_rot_part": 0.002036,
+          "rpe_1m_deg": 5.930915,
+          "rpe_1m_deg_body_aligned": 0.444831
+        },
+        "is_benchmark_window1": {
+          "ate_m": 1.421354,
+          "rpe_1m_m": 0.05625,
+          "rpe_1f_m": 0.000548,
+          "rpe_1m_rot_part": 0.149901,
+          "rpe_1f_rot_part": 0.002044,
+          "rpe_1m_deg": 6.082176,
+          "rpe_1m_deg_body_aligned": 0.459366
         }
       }
     },
@@ -215,6 +242,33 @@
           "rpe_1f_rot_part": 0.002406,
           "rpe_1m_deg": 11.279116,
           "rpe_1m_deg_body_aligned": 1.292521
+        },
+        "is_benchmark": {
+          "ate_m": 0.861437,
+          "rpe_1m_m": 0.084337,
+          "rpe_1f_m": 0.000591,
+          "rpe_1m_rot_part": 0.295913,
+          "rpe_1f_rot_part": 0.00237,
+          "rpe_1m_deg": 12.176714,
+          "rpe_1m_deg_body_aligned": 0.721946
+        },
+        "is_benchmark_sr_cl": {
+          "ate_m": 1.246439,
+          "rpe_1m_m": 0.077662,
+          "rpe_1f_m": 0.000521,
+          "rpe_1m_rot_part": 0.297982,
+          "rpe_1f_rot_part": 0.002365,
+          "rpe_1m_deg": 12.271048,
+          "rpe_1m_deg_body_aligned": 0.523063
+        },
+        "is_benchmark_window1": {
+          "ate_m": 0.861357,
+          "rpe_1m_m": 0.084329,
+          "rpe_1f_m": 0.000591,
+          "rpe_1m_rot_part": 0.295983,
+          "rpe_1f_rot_part": 0.00237,
+          "rpe_1m_deg": 12.179498,
+          "rpe_1m_deg_body_aligned": 0.723348
         }
       }
     }

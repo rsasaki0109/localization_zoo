@@ -1,4 +1,4 @@
-# Leg odometry: Bloesch EKF and contact-aided InEKF
+# Leg odometry: Bloesch EKF, contact-aided InEKF and invariant smoother
 
 Kinematic-inertial odometry for quadruped robots: IMU plus joint encoders and
 foot contact flags, no camera or LiDAR. The robot model comes from a URDF, and
@@ -34,6 +34,30 @@ CSVs of a published proprioceptive benchmark, with that benchmark's metric.
   - contact augmentation and marginalisation: eqs. 30-32.
 
   The authors' C++ code (`RossHartley/invariant-ekf`) was not used.
+- **Invariant smoother (IS)**: Z. Yoon, J.-H. Kim, H.-W. Park, "Invariant
+  Smoother for Legged Robot State Estimation With Dynamic Contact Event
+  Information", IEEE T-RO 40, 2024 (open access, CC BY 4.0). It is written
+  from the paper; the authors' code was not read, because its source files
+  say "all rights reserved". The implementation is a fixed-lag
+  right-invariant smoother:
+  - states in SE_{2+N}(3) with all N feet, plus the IMU biases (eq. 39);
+  - prior, propagation, observation and marginalised-prior costs
+    (eqs. 54-72);
+  - Gauss-Newton with backtracking (gamma 0.3, at most 3 tries, at most 10
+    iterations, |dcost|/cost <= 1e-3; Sec. VII);
+  - slip rejection by re-evaluating the foot velocity (Sec. V-A);
+  - the contact loop cost (Sec. V-B, eq. 73), with thresholds from Table II.
+
+  Choices not in the paper (documented in `invariant_smoother.h`):
+  - swing feet stay in the state with a free-moving propagation density;
+  - the marginal prior is kept in square-root form, from an
+    eigen-decomposition that drops non-positive eigenvalues;
+  - a step that backtracking cannot make cost-decreasing is rejected;
+  - measurements closer than 1 ms (duplicated time stamps) are merged into
+    the next state;
+  - contact loops that reach the marginalised state are dropped.
+
+  The run history is under "Invariant smoother runs" below.
 
 `urdf_kinematics.h` is a small URDF reader with serial-chain forward kinematics
 and analytic Jacobians. It supports fixed, revolute, continuous and prismatic
@@ -134,6 +158,9 @@ CYN-1 (296 m), ATE [m] and translational RPE over 1 m [m]:
 | Bloesch, Hartley Table 1 noise, no bias estimation | 2.038 | 0.0420 | 0.401 |
 | Bloesch, constraint by projection (`--oc-projection`) | 1.485 | 0.0585 | 0.635 |
 | Bloesch, Hartley Table 1 noise, constraint by projection | 7.527 | 0.1344 | 0.689 |
+| **IS**, window 3 (`is_benchmark`) | 1.422 | 0.0563 | 0.459 |
+| **IS**, window 3, slip rejection + contact loop (`is_benchmark_sr_cl`) | **1.203** | 0.0462 | 0.445 |
+| IS, window 1 (`is_benchmark_window1`) | 1.421 | 0.0563 | 0.459 |
 
 ARC-3 (317 m, no published numbers):
 
@@ -152,6 +179,9 @@ ARC-3 (317 m, no published numbers):
 | Bloesch, Hartley Table 1 noise, no bias estimation | 1.349 | 0.0792 | 0.435 |
 | Bloesch, constraint by projection (`--oc-projection`) | 0.867 | 0.0874 | 1.048 |
 | Bloesch, Hartley Table 1 noise, constraint by projection | 3.235 | 0.1763 | 1.293 |
+| **IS**, window 3 (`is_benchmark`) | 0.861 | 0.0843 | 0.722 |
+| **IS**, window 3, slip rejection + contact loop (`is_benchmark_sr_cl`) | 1.246 | 0.0777 | 0.523 |
+| IS, window 1 (`is_benchmark_window1`) | 0.861 | 0.0843 | 0.723 |
 
 ### What the numbers say
 
@@ -237,6 +267,32 @@ ARC-3 (317 m, no published numbers):
   - **What it does not change.** The Hartley Table 1 noise remains a poor fit
     for ANYmal: disabling the bias estimation is still better (2.04 /
     1.35 m). The default stays the paper's eqs. 71-79.
+- **Invariant smoother runs.**
+  - **The smoother alone gives nothing over the filter.** With window 3 and
+    without the Sec. V methods, the smoother reaches 1.422 m on CYN-1 and
+    0.861 m on ARC-3, equal to the InEKF to the millimetre, and the window-1
+    smoother gives the same. The output is the newest state of the window,
+    which the later states cannot yet refine.
+  - **Slip rejection and the contact loop help on CYN-1.** There the ATE is
+    1.203 m, the lowest of all estimators, below the authors' IS (1.363 m).
+    RPE over 1 m falls from 0.056 to 0.046 m.
+  - **On ARC-3 they hurt the ATE.** It rises from 0.861 to 1.246 m. The
+    translational RPE (0.084 → 0.078 m) and the body-aligned rotation
+    (0.72° → 0.52°) still improve, so the loss is a slow drift rather than
+    local error.
+  - **Run history.** The three variants and their settings were committed
+    before the full runs (`invariant_smoother_protocol` in
+    `grandtour_variants.json`). The first two full runs were invalid because
+    of numerical bugs, recorded there:
+    - a covariance floor that swamped the bias random walk;
+    - an indefinite marginal prior;
+    - a near-singular covariance at duplicated time stamps.
+
+    The bugs were diagnosed on CYN-1 prefixes. The numbers above are the
+    third run, with unchanged variants.
+  - **Runtime.** About 0.9 ms per step with window 3 and 0.45 ms with window
+    1, against 0.11-0.58 ms (WS 1-5) for the authors' IS in the benchmark
+    paper on its own hardware.
 - **Runtime.** On one core of an Intel Xeon at 2.1 GHz: about 24 µs per
   400 Hz step for Bloesch and 48 µs for InEKF, using dynamic-size Eigen
   matrices. The paper reports 0.02 ms for its IEKF on unspecified hardware.
@@ -309,6 +365,15 @@ kinematic measurements that follow, for a quadruped trot.
   (eq. 66), the information u^T P^-1 u never increases with the constraint.
   The plain EKF gains yaw information.
 - **Bloesch eq. 21:** footholds relocate after each step.
+- **IS:**
+  - noise-free tracking, with and without slip rejection and the contact
+    loop;
+  - a yaw-rotated problem gives the rotated solution to 1e-8, because the
+    costs are group-affine;
+  - slip rejection halves the velocity error when a foot slips while
+    reporting contact;
+  - contact loops are built only along static contact runs, and the window
+    stays bounded.
 
 ## Scope and next steps
 

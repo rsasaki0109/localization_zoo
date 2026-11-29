@@ -134,7 +134,8 @@ Full table: [`docs/attitude_benchmark.md`](attitude_benchmark.md).
 foot contacts. It contains two filters written from the papers:
 - the observability-constrained EKF of Bloesch et al. (RSS 2012), with the
   footholds in the state;
-- the right-invariant contact-aided InEKF of Hartley et al. (IJRR 2020).
+- the right-invariant contact-aided InEKF of Hartley et al. (IJRR 2020);
+- the invariant smoother of Yoon et al. (T-RO 2024).
 
 A small URDF reader provides the quadruped foot kinematics. The
 benchmark is the ANYmal GrandTour CSVs of the IIT DLS proprioceptive benchmark
@@ -148,6 +149,8 @@ against evo. ATE in metres:
 | Bloesch EKF (benchmark noise) | 1.431 | 0.855 |
 | Bloesch EKF without the observability constraint | 9.989 | 5.194 |
 | Contact-aided InEKF (benchmark noise) | 1.422 | 0.860 |
+| Invariant smoother, window 3 (Yoon et al. T-RO 2024) | 1.422 | 0.861 |
+| Invariant smoother + slip rejection + contact loop | 1.203 | 1.246 |
 
 Full table, protocol caveats and negative results:
 [`docs/leg_odometry_benchmark.md`](leg_odometry_benchmark.md) and the

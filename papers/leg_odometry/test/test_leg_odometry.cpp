@@ -4,6 +4,7 @@
 
 #include "leg_odometry/bloesch_ekf.h"
 #include "leg_odometry/contact_inekf.h"
+#include "leg_odometry/invariant_smoother.h"
 #include "leg_odometry/lie.h"
 #include "leg_odometry/robot_model.h"
 #include "leg_odometry/urdf_kinematics.h"
@@ -355,4 +356,147 @@ TEST(Lie, GravityAlignmentHasZeroYaw) {
   const Eigen::Matrix3d Re = rotationFromGravity(acc);
   EXPECT_TRUE((Re.transpose() * Eigen::Vector3d(0, 0, 9.81)).isApprox(acc, 1e-12));
   EXPECT_NEAR(yawOf(Re), 0.0, 1e-12);
+}
+
+// Yoon et al.: the invariant smoother must follow noise-free data, with and
+// without the slip rejection and contact loop methods of Sec. V.
+TEST(InvariantSmoother, NoiseFreeTrackingAllModes) {
+  const sim::Gait gait;
+  const double dt = 0.0025;
+  const auto data = sim::simulate(gait, 8.0, dt);
+  for (int mode = 0; mode < 2; ++mode) {
+    InvariantSmootherParams p;
+    p.estimate_biases = false;
+    p.window_size = 3;
+    p.slip_rejection = mode == 1;
+    p.contact_loop = mode == 1;
+    InvariantSmoother f(gait.legs, p);
+    NavState x0;
+    x0.R = data[0].R;
+    x0.v = data[0].v;
+    x0.p = data[0].p;
+    f.initialize(x0, data[0].feet, 0.0);
+    double max_pos = 0, max_att = 0;
+    for (size_t k = 1; k < data.size(); ++k) {
+      f.addMeasurement(data[k - 1].gyro, data[k - 1].acc, dt, data[k].feet);
+      ASSERT_LE(f.windowStates(), 4);
+      max_pos = std::max(max_pos, (f.state().p - data[k].p).norm());
+      max_att = std::max(max_att, logSO3(f.state().R.transpose() * data[k].R).norm());
+    }
+    EXPECT_LT(max_pos, 0.03) << "mode " << mode;
+    EXPECT_LT(max_att, 0.01) << "mode " << mode;
+  }
+}
+
+// Sec. III-B / IV: every cost is group-affine, so rotating the whole
+// problem about gravity rotates the solution and nothing else.  Started
+// from a yaw-rotated initial state (an unobservable direction), the
+// smoother output is the rotated output to numerical precision.
+TEST(InvariantSmoother, YawRotatedProblemGivesRotatedSolution) {
+  const sim::Gait gait;
+  const double dt = 0.0025;
+  auto data = sim::simulate(gait, 3.0, dt);
+  sim::addNoise(&data, 0.005, 0.05, 0.002, 11);
+  InvariantSmootherParams p;
+  p.estimate_biases = false;
+  p.noise.gyro = 2.5e-7;
+  p.noise.acc = 2.5e-4;
+  p.noise.foot_contact = 1e-6;
+  p.prior.orientation = 1e-6;
+  p.prior.velocity = 1e-6;
+  p.prior.position = 1e-6;
+  const Eigen::Matrix3d Rz = Eigen::AngleAxisd(0.9, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+  InvariantSmoother a(gait.legs, p), b(gait.legs, p);
+  NavState x0;
+  x0.R = data[0].R;
+  x0.v = data[0].v;
+  x0.p = data[0].p;
+  a.initialize(x0, data[0].feet, 0.0);
+  NavState y0 = x0;
+  y0.R = Rz * x0.R;
+  y0.v = Rz * x0.v;
+  y0.p = Rz * x0.p;
+  b.initialize(y0, data[0].feet, 0.0);
+  double max_dp = 0.0, max_dR = 0.0;
+  for (size_t k = 1; k < data.size(); ++k) {
+    a.addMeasurement(data[k - 1].gyro, data[k - 1].acc, dt, data[k].feet);
+    b.addMeasurement(data[k - 1].gyro, data[k - 1].acc, dt, data[k].feet);
+    max_dp = std::max(max_dp, (b.state().p - Rz * a.state().p).norm());
+    max_dR = std::max(max_dR, logSO3((Rz * a.state().R).transpose() * b.state().R).norm());
+  }
+  EXPECT_LT(max_dp, 1e-6);
+  EXPECT_LT(max_dR, 1e-8);
+}
+
+// Sec. V-A: a foot that slips while the contact flag stays on.  With slip
+// rejection, the re-evaluated foot velocity exceeds alpha_v and the slip
+// covariance lets the foothold move, so the base estimate is less dragged
+// along.
+TEST(InvariantSmoother, SlipRejectionReducesErrorWhenAFootSlips) {
+  const sim::Gait gait;
+  const double dt = 0.0025;
+  auto data = sim::simulate(gait, 6.0, dt);
+  // Leg 0 slides 1 m/s forward (world x) during every stance after 1 s,
+  // but still reports contact; its kinematics follow the true slide.
+  std::vector<Eigen::Vector3d> offset(data.size(), Eigen::Vector3d::Zero());
+  double slide = 0.0;
+  for (size_t k = 1; k < data.size(); ++k) {
+    if (data[k].t > 1.0 && data[k].feet[0].contact) slide += 1.0 * dt;
+    const Eigen::Vector3d off(slide, 0.0, 0.0);
+    data[k].feet[0].position += data[k].R.transpose() * off;
+    offset[k] = off;
+  }
+  for (size_t k = 1; k + 1 < data.size(); ++k)
+    data[k].feet[0].velocity = (data[k + 1].feet[0].position - data[k - 1].feet[0].position) / (2 * dt);
+  double err[2];
+  for (int sr = 0; sr < 2; ++sr) {
+    InvariantSmootherParams p;
+    p.estimate_biases = false;
+    p.noise.foot_contact = 1e-6;
+    p.foot_slip = 1.0;
+    p.slip_rejection = sr == 1;
+    InvariantSmoother f(gait.legs, p);
+    NavState x0;
+    x0.R = data[0].R;
+    x0.v = data[0].v;
+    x0.p = data[0].p;
+    f.initialize(x0, data[0].feet, 0.0);
+    double sq = 0.0;
+    for (size_t k = 1; k < data.size(); ++k) {
+      f.addMeasurement(data[k - 1].gyro, data[k - 1].acc, dt, data[k].feet);
+      sq += (f.state().v - data[k].v).squaredNorm();
+    }
+    err[sr] = std::sqrt(sq / (data.size() - 1));
+  }
+  EXPECT_LT(err[1], 0.5 * err[0]) << "velocity RMSE without SR " << err[0] << ", with SR " << err[1];
+}
+
+// Sec. V-B: contact loops are built only along runs of static contact, and
+// a window of W intervals holds at most W + 1 states.
+TEST(InvariantSmoother, ContactLoopsFollowStaticContactRuns) {
+  const sim::Gait gait;
+  const double dt = 0.0025;
+  const auto data = sim::simulate(gait, 2.0, dt);
+  InvariantSmootherParams p;
+  p.estimate_biases = false;
+  p.window_size = 5;
+  p.contact_loop = true;
+  InvariantSmoother f(gait.legs, p);
+  NavState x0;
+  x0.R = data[0].R;
+  x0.v = data[0].v;
+  x0.p = data[0].p;
+  f.initialize(x0, data[0].feet, 0.0);
+  int with_loops = 0;
+  for (size_t k = 1; k < data.size(); ++k) {
+    f.addMeasurement(data[k - 1].gyro, data[k - 1].acc, dt, data[k].feet);
+    ASSERT_LE(f.windowStates(), 6);
+    int stance = 0;
+    for (const auto& foot : data[k].feet) stance += foot.contact;
+    // A loop needs a foot in contact at the newest state or before it.
+    if (f.lastLoopFactors() > 0) ++with_loops;
+    EXPECT_LE(f.lastLoopFactors(), gait.legs);
+    if (k > 10) EXPECT_GE(f.lastLoopFactors(), stance > 0 ? 1 : 0) << "step " << k;
+  }
+  EXPECT_GT(with_loops, static_cast<int>(data.size()) / 2);
 }

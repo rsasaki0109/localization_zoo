@@ -102,7 +102,7 @@ class GrandTourManifestTest(unittest.TestCase):
             self.assertEqual(set(expected["sequences"][seq]["variants"]), {v["name"] for v in variants["variants"]})
         for v in variants["variants"]:
             self.assertIn(v["noise"], variants["noise_sets"])
-            self.assertIn(v["method"], ("inekf", "bloesch"))
+            self.assertIn(v["method"], ("inekf", "bloesch", "is"))
 
     def test_stored_results_pass_the_drift_check(self):
         bench = load("grandtour_benchmark")

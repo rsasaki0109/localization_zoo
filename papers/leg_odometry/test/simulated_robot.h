@@ -81,6 +81,13 @@ inline std::vector<Sample> simulate(const Gait& gait, double duration, double dt
     }
     out.push_back(s);
   }
+  // Foot velocity relative to the body, J(q) qdot = ds/dt in body axes, by
+  // central differences.
+  for (size_t k = 0; k < out.size(); ++k) {
+    const size_t a = k > 0 ? k - 1 : k, b = k + 1 < out.size() ? k + 1 : k;
+    for (int l = 0; l < gait.legs; ++l)
+      out[k].feet[l].velocity = (out[b].feet[l].position - out[a].feet[l].position) / ((b - a) * dt);
+  }
   return out;
 }
 

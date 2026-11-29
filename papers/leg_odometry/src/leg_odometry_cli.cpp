@@ -19,6 +19,7 @@
 
 #include "leg_odometry/bloesch_ekf.h"
 #include "leg_odometry/contact_inekf.h"
+#include "leg_odometry/invariant_smoother.h"
 #include "leg_odometry/lie.h"
 #include "leg_odometry/robot_model.h"
 
@@ -28,7 +29,7 @@ namespace {
 
 void usage() {
   std::cerr
-      << "usage: leg_odometry_cli --method inekf|bloesch --robot <cfg> --sensor <csv> --out <tum>\n"
+      << "usage: leg_odometry_cli --method inekf|bloesch|is --robot <cfg> --sensor <csv> --out <tum>\n"
          "  --init gravity|identity   initial attitude (default gravity: roll/pitch from the mean\n"
          "                            accelerometer of the first --init-samples rows, yaw 0)\n"
          "  --init-samples N          (default 1)\n"
@@ -36,6 +37,10 @@ void usage() {
          "  --oc-projection           Bloesch: enforce the constraint by Huang et al.'s projection\n"
          "                            (not in the paper)\n"
          "  --no-bias                 do not estimate IMU biases\n"
+         "  Invariant smoother (--method is): --window N (default 3) --max-iterations N (10)\n"
+         "  --max-backtracking N (3) --slip-rejection --contact-loop --foot-slip V\n"
+         "  --is-foot-swing V (swing-foot density, not in the paper; default 1)\n"
+         "  --is-min-interval S (merge measurements closer than S, not in the paper; 1e-3)\n"
          "  Not in the papers, default off (IIT DLS benchmark IEKF choices, for ablation):\n"
          "  --no-imu-lever-arm        foot vectors from the base origin, IMU axes\n"
          "  --inekf-first-order       InEKF: Phi = I + A dt, Q_d = Adj Qc Adj^T dt\n"
@@ -67,6 +72,7 @@ int main(int argc, char** argv) {
   std::string method, robot_path, sensor_path, out_path, stats_path, init = "gravity";
   int init_samples = 1;
   bool oc = true, biases = true, oc_projection = false;
+  InvariantSmootherParams is_params;
   bool no_lever_arm = false, first_order = false, kaist_terms = false, euler_mean = false, stale_rot = false;
   LegOdometryNoise noise;
   LegOdometryPrior prior;
@@ -89,6 +95,14 @@ int main(int argc, char** argv) {
       else if (a == "--init") init = next();
       else if (a == "--init-samples") init_samples = std::stoi(next());
       else if (a == "--no-oc") oc = false;
+      else if (a == "--window") is_params.window_size = std::stoi(next());
+      else if (a == "--max-iterations") is_params.max_iterations = std::stoi(next());
+      else if (a == "--max-backtracking") is_params.max_backtracking = std::stoi(next());
+      else if (a == "--slip-rejection") is_params.slip_rejection = true;
+      else if (a == "--contact-loop") is_params.contact_loop = true;
+      else if (a == "--foot-slip") is_params.foot_slip = num();
+      else if (a == "--is-foot-swing") is_params.foot_swing = num();
+      else if (a == "--is-min-interval") is_params.min_state_interval = num();
       else if (a == "--oc-projection") oc_projection = true;
       else if (a == "--no-bias") biases = false;
       else if (a == "--no-imu-lever-arm") no_lever_arm = true;
@@ -119,7 +133,7 @@ int main(int argc, char** argv) {
       else if (a == "-h" || a == "--help") { usage(); return 0; }
       else throw std::runtime_error("unknown argument " + a);
     }
-    if ((method != "inekf" && method != "bloesch") || robot_path.empty() || sensor_path.empty() || out_path.empty()) {
+    if ((method != "inekf" && method != "bloesch" && method != "is") || robot_path.empty() || sensor_path.empty() || out_path.empty()) {
       usage();
       return 2;
     }
@@ -146,10 +160,16 @@ int main(int argc, char** argv) {
     const int c_t = col.count("t") ? col["t"] : need("timestamp");
     const int c_w[3] = {need("imu_wx"), need("imu_wy"), need("imu_wz")};
     const int c_a[3] = {need("imu_ax"), need("imu_ay"), need("imu_az")};
-    std::vector<std::vector<int>> c_q(L);
+    std::vector<std::vector<int>> c_q(L), c_qd(L);
     std::vector<int> c_contact(L);
+    bool have_qdot = true;
     for (int l = 0; l < L; ++l) {
-      for (const std::string& j : kin.chain(l).jointNames()) c_q[l].push_back(need(cfg.joint_position_prefix + j));
+      for (const std::string& j : kin.chain(l).jointNames()) {
+        c_q[l].push_back(need(cfg.joint_position_prefix + j));
+        const auto it = col.find("joint_vel_" + j);
+        if (it == col.end()) have_qdot = false;
+        else c_qd[l].push_back(it->second);
+      }
       c_contact[l] = need(cfg.legs[l].contact_column);
     }
 
@@ -171,7 +191,13 @@ int main(int argc, char** argv) {
         for (size_t k = 0; k < c_q[l].size(); ++k) q[k] = std::stod(tok.at(c_q[l][k]));
         const std::string& cs = tok.at(c_contact[l]);
         const bool contact = cs == "1" || cs == "True" || cs == "true" || (cs != "0" && cs != "False" && cs != "false" && std::stod(cs) != 0.0);
-        r.feet[l] = kin.foot(l, q, contact, noise.encoder, no_lever_arm);
+        if (have_qdot) {
+          Eigen::VectorXd qd(c_qd[l].size());
+          for (size_t k = 0; k < c_qd[l].size(); ++k) qd[k] = std::stod(tok.at(c_qd[l][k]));
+          r.feet[l] = kin.foot(l, q, contact, noise.encoder, no_lever_arm, &qd);
+        } else {
+          r.feet[l] = kin.foot(l, q, contact, noise.encoder, no_lever_arm);
+        }
       }
       return r;
     };
@@ -195,7 +221,16 @@ int main(int argc, char** argv) {
 
     std::unique_ptr<BloeschEkf> bloesch;
     std::unique_ptr<ContactInekf> inekf;
-    if (method == "bloesch") {
+    std::unique_ptr<InvariantSmoother> smoother;
+    if (method == "is") {
+      InvariantSmootherParams& p = is_params;
+      p.noise = noise;
+      p.prior = prior;
+      p.gravity = gravity;
+      p.estimate_biases = biases;
+      smoother = std::make_unique<InvariantSmoother>(L, p);
+      smoother->initialize(x0, rows[0].feet, rows[0].t);
+    } else if (method == "bloesch") {
       BloeschEkfParams p;
       p.noise = noise;
       p.prior = prior;
@@ -228,11 +263,21 @@ int main(int argc, char** argv) {
       out << std::setprecision(9) << t << ' ' << s.p.x() << ' ' << s.p.y() << ' ' << s.p.z() << ' ' << q.x() << ' '
           << q.y() << ' ' << q.z() << ' ' << q.w() << '\n';
     };
-    write(rows[0].t, bloesch ? bloesch->state() : inekf->state());
+    auto current = [&]() -> const NavState& {
+      if (smoother) return smoother->state();
+      return bloesch ? bloesch->state() : inekf->state();
+    };
+    write(rows[0].t, current());
+    long iterations = 0, loops = 0;
     const auto t0 = std::chrono::steady_clock::now();
     for (size_t k = 1; k < rows.size(); ++k) {
       const double dt = fixed_dt > 0.0 ? fixed_dt : rows[k].t - rows[k - 1].t;
-      if (bloesch) {
+      if (smoother) {
+        smoother->addMeasurement(rows[k - 1].w, rows[k - 1].a, dt, rows[k].feet);
+        iterations += smoother->lastIterations();
+        loops += smoother->lastLoopFactors();
+        write(rows[k].t, smoother->state());
+      } else if (bloesch) {
         bloesch->predict(rows[k - 1].w, rows[k - 1].a, dt);
         bloesch->update(rows[k].feet);
         write(rows[k].t, bloesch->state());
@@ -243,7 +288,10 @@ int main(int argc, char** argv) {
       }
     }
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    const NavState& s = bloesch ? bloesch->state() : inekf->state();
+    const NavState& s = current();
+    if (smoother)
+      std::cerr << "is: mean Gauss-Newton iterations " << double(iterations) / (rows.size() - 1)
+                << ", mean contact loops " << double(loops) / (rows.size() - 1) << "\n";
     std::cerr << method << ": " << rows.size() << " steps, " << secs * 1e6 / rows.size() << " us/step, final bg "
               << s.gyro_bias.transpose() << " ba " << s.acc_bias.transpose() << "\n";
     if (!stats_path.empty()) {

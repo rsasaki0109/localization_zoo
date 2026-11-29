@@ -15,6 +15,9 @@ struct FootMeasurement {
   Eigen::Vector3d position = Eigen::Vector3d::Zero();
   // Encoder noise mapped through the leg Jacobian, J R_alpha J^T (m^2).
   Eigen::Matrix3d encoder_covariance = Eigen::Matrix3d::Zero();
+  // Foot velocity relative to the IMU from the joint rates, J(q) qdot, IMU
+  // axes.  Zero when joint velocities are not available.
+  Eigen::Vector3d velocity = Eigen::Vector3d::Zero();
 };
 
 struct NavState {

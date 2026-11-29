@@ -117,8 +117,43 @@
         "--oc-projection"
       ],
       "note": "Not in the paper: as above, with the noise set under which eqs. 71-79 diverge."
+    },
+    {
+      "name": "is_benchmark",
+      "method": "is",
+      "noise": "benchmark",
+      "args": [
+        "--window",
+        "3"
+      ],
+      "note": "Yoon et al. T-RO 2024 invariant smoother, written from the paper. Window of 3 intervals as the benchmark's IS; Gauss-Newton up to 10 iterations, |dcost|/cost <= 1e-3, backtracking gamma 0.3, n_back <= 3 (paper Sec. VII); no slip rejection or contact loop (the benchmark's IS runs with SR off)."
+    },
+    {
+      "name": "is_benchmark_sr_cl",
+      "method": "is",
+      "noise": "benchmark",
+      "args": [
+        "--window",
+        "3",
+        "--slip-rejection",
+        "--contact-loop",
+        "--foot-slip",
+        "1.25e-4"
+      ],
+      "note": "As is_benchmark with the paper's slip rejection (Sec. V-A) and contact loop (Sec. V-B). Thresholds alpha_v 0.3 m/s, alpha_a 40 m/s^2 and sigma_cl 0.01 m/s from the paper's Table II; slip density from the benchmark's slip value 10^-1.3 converted like the other benchmark noises (x dt)."
+    },
+    {
+      "name": "is_benchmark_window1",
+      "method": "is",
+      "noise": "benchmark",
+      "args": [
+        "--window",
+        "1"
+      ],
+      "note": "Window of one interval, the smallest smoother; compares with the filters."
     }
   ],
   "history": "The noise values were first used unconverted (the benchmark's 1e-4 gyro value as a density); InEKF then drifted in yaw on CYN-1 (ATE 9.2 m) and Bloesch scored 3.0 m. Reading the benchmark code showed its dt^2 discretisation, which gave the 'benchmark' conversion. The 'benchmark' and 'hartley_table1' sets were then declared together and run once on both sequences. The two ablations were added afterwards: 'bloesch_benchmark_no_oc' to repeat the paper's consistency argument, 'bloesch_hartley_table1_no_bias' while diagnosing the divergence of 'bloesch_hartley_table1' (first checked on the first 40000 rows of ARC-3). CYN-1 and ARC-3 are both development data; nothing was tuned on them. 2026-11-29 (later): the InEKF contact augmentation had an indexing bug (the new contact's y and z errors copied the position z error and an unrelated state instead of the position y and z errors). It inflated the contact covariances and caused the yaw drift reported before (CYN-1 5.645 m, ARC-3 1.940 m with the 'benchmark' noise; 28.13 / 14.21 m with 'hartley_table1'). It was found by matching the benchmark's IEKF step by step, fixed, covered by a unit test, and all variants were re-run. 'inekf_benchmark_authors_parity' was added then.",
-  "oc_projection_protocol": "Declared 2026-11-29 before any full-sequence run of --oc-projection. Diagnosis (first 32000 rows of ARC-3, 'bloesch_hartley_table1'): f*_{k,1} of eq. 77 divides the change between two a priori positions by dt^2/2, so each update is amplified 1.6e5 times; it is 16-40 m/s^2 in normal operation, spikes to 1e3-1e4 before the divergence at row 31716, and the state explodes within 25 steps while P stays well conditioned. The fix under test evaluates F and H at the latest estimates and projects them onto the constraint F U_k = U_{k+1}, H U = 0 (Huang, Mourikis, Roumeliotis 2010), with U at the a priori estimates. Success criteria, fixed now: (1) 'bloesch_hartley_table1_oc_projection' finishes both sequences; (2) 'bloesch_benchmark_oc_projection' is within 10 % of 'bloesch_benchmark' ATE on both sequences. The default stays the paper's eqs. 71-79 whatever the outcome; promotion is the owner's decision."
+  "oc_projection_protocol": "Declared 2026-11-29 before any full-sequence run of --oc-projection. Diagnosis (first 32000 rows of ARC-3, 'bloesch_hartley_table1'): f*_{k,1} of eq. 77 divides the change between two a priori positions by dt^2/2, so each update is amplified 1.6e5 times; it is 16-40 m/s^2 in normal operation, spikes to 1e3-1e4 before the divergence at row 31716, and the state explodes within 25 steps while P stays well conditioned. The fix under test evaluates F and H at the latest estimates and projects them onto the constraint F U_k = U_{k+1}, H U = 0 (Huang, Mourikis, Roumeliotis 2010), with U at the a priori estimates. Success criteria, fixed now: (1) 'bloesch_hartley_table1_oc_projection' finishes both sequences; (2) 'bloesch_benchmark_oc_projection' is within 10 % of 'bloesch_benchmark' ATE on both sequences. The default stays the paper's eqs. 71-79 whatever the outcome; promotion is the owner's decision.",
+  "invariant_smoother_protocol": "Declared 2026-11-29 before any full-sequence run of the invariant smoother. Written from the paper (CC BY), the authors' code (whose files say all rights reserved) was not read. Only the first 20000 rows of CYN-1 were run before this declaration, with is_benchmark (ATE 0.126 m on that prefix, same as the InEKF). No tuning: the three variants above are run once on both sequences and reported as measured. References: paper Table I IS (authors' code, window 3) 1.363114 m on CYN-1; this repository's InEKF 1.422 / 0.860 m. Not in the paper: the swing-foot propagation density (--is-foot-swing, default 1 (m/s)^2 s), the operating point of a touching-down foot, and dropping contact loops that reach the marginalised state. First full run (commit 479be76c): invalid because of a numerical bug, a global 1e-12 floor added to every propagation covariance, which swamped the ~6e-16 per-step bias random walk (bias drift 1e-2, CYN-1 diverged at row 69187, ARC-3 5.35 m). Fixed (floor only on zero variances, Jacobi-scaled SPD solves) after checking on the first 80000 rows of CYN-1 only; the variants and their settings are unchanged, and all three were re-run on both sequences. Second full run (commit a4e17c17): also invalid. CYN-1 is_benchmark jumped by 20 m at row 155636 (12.4 m ATE). Diagnosis on CYN-1 prefixes only: the Schur complement of the marginalisation became indefinite through round-off (negative total cost), and a measurement 3.6e-5 s after the previous one (duplicated time stamps, 15 rows of CYN-1 and 3 of ARC-3) made the propagation covariance near-singular. Fixes, none of them in the paper: the marginal prior is kept in square-root form from an eigen-decomposition that drops non-positive eigenvalues; a Gauss-Newton step that backtracking cannot make cost-decreasing is rejected; measurements closer than 1 ms to the newest state add no state and carry their interval forward. The variants and their settings are unchanged; all three were re-run on both sequences (third run)."
 }

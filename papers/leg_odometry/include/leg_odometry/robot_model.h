@@ -46,7 +46,7 @@ class RobotKinematics {
   // but measure the foot from the base origin, as the IIT DLS benchmark's
   // filters do.
   FootMeasurement foot(int leg, const Eigen::VectorXd& q, bool contact, double encoder_variance,
-                       bool ignore_lever_arm = false) const;
+                       bool ignore_lever_arm = false, const Eigen::VectorXd* qdot = nullptr) const;
 
  private:
   std::vector<LegChain> chains_;

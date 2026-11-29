@@ -46,7 +46,7 @@ RobotKinematics::RobotKinematics(const UrdfModel& model, const RobotConfig& conf
 }
 
 FootMeasurement RobotKinematics::foot(int leg, const Eigen::VectorXd& q, bool contact, double encoder_variance,
-                                      bool ignore_lever_arm) const {
+                                      bool ignore_lever_arm, const Eigen::VectorXd* qdot) const {
   Eigen::Vector3d p_base;
   Eigen::MatrixXd J_base;
   chains_[leg].compute(q, &p_base, &J_base);
@@ -56,6 +56,7 @@ FootMeasurement RobotKinematics::foot(int leg, const Eigen::VectorXd& q, bool co
   m.position = R_bi.transpose() * (ignore_lever_arm ? p_base : Eigen::Vector3d(p_base - T_base_imu_.translation()));
   const Eigen::MatrixXd J = R_bi.transpose() * J_base;
   m.encoder_covariance = encoder_variance * J * J.transpose();
+  if (qdot) m.velocity = J * (*qdot);
   return m;
 }
 

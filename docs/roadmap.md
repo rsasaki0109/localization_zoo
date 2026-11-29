@@ -54,6 +54,17 @@ Findings:
   unchanged; promotion is the owner's decision.
 - Table I's "RPE [°]" row is evo's unitless `rot_part`, and it depends on the
   output frame.
+- Slip rejection alone causes the ARC-3 smoother regression; the contact loop
+  has no measurable effect with window 3. All smoother variants under-turn by
+  0.5-1 %, and on ARC-3 those errors cancel between left and right turns
+  without SR. SR lowers the local heading error but mostly in right turns, so
+  the net drift grows (+3.3° → -8.9°) and the ATE follows it.
+- P-MUSE (Nisticò et al. RA-L 2025, no slip detection) with the public code's
+  ANYmal values drifts in heading: 32.1 / 6.18 m against 2.269 m (Table I) and
+  1.244 m (authors' ARC-3 trajectory); RPE over 1 m is at the authors' level.
+  The public attitude code itself, run on the CYN-1 prefix with that
+  configuration, drifts 17° in 50 s (this implementation 35°, the authors'
+  trajectory 0.75°), so the Table I setting is not the published one.
 
 Out of the LiDAR scope of CONTRIBUTING.md; kept, like the IMU modules, as a
 separate track with its own benchmark.
@@ -1216,6 +1227,8 @@ independent. Each item says what "done" means.
 - Is NCLT the second benchmark to grow (Phase 3), or is another dataset
   preferred?
 - Priority between speed (item 5) and bindings (item 7).
+- Leg odometry: is it worth asking the MUSE authors which configuration
+  produced the GrandTour Table I trajectory? The public one drifts in yaw.
 - Leg odometry: should `--oc-projection` become the Bloesch default? It
   removes the divergence with large IMU/bias noise. It is within 4 % of the
   paper's eqs. 71-79 with the benchmark noise, but it is not the paper's

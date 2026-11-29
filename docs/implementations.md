@@ -131,11 +131,12 @@ Full table: [`docs/attitude_benchmark.md`](attitude_benchmark.md).
 ## Legged Robot Leg Odometry (GrandTour)
 
 [`leg_odometry`](../papers/leg_odometry/) fuses an IMU with joint encoders and
-foot contacts. It contains two filters written from the papers:
+foot contacts. It contains these estimators, written from the papers:
 - the observability-constrained EKF of Bloesch et al. (RSS 2012), with the
   footholds in the state;
 - the right-invariant contact-aided InEKF of Hartley et al. (IJRR 2020);
-- the invariant smoother of Yoon et al. (T-RO 2024).
+- the invariant smoother of Yoon et al. (T-RO 2024);
+- proprioceptive MUSE of Nisticò et al. (RA-L 2025), without slip detection.
 
 A small URDF reader provides the quadruped foot kinematics. The
 benchmark is the ANYmal GrandTour CSVs of the IIT DLS proprioceptive benchmark
@@ -151,6 +152,8 @@ against evo. ATE in metres:
 | Contact-aided InEKF (benchmark noise) | 1.422 | 0.860 |
 | Invariant smoother, window 3 (Yoon et al. T-RO 2024) | 1.422 | 0.861 |
 | Invariant smoother + slip rejection + contact loop | 1.203 | 1.246 |
+| MUSE, paper Table I / authors' trajectory | 2.269 | 1.244 |
+| P-MUSE, public code's ANYmal values (negative result: heading drift) | 32.133 | 6.182 |
 
 Full table, protocol caveats and negative results:
 [`docs/leg_odometry_benchmark.md`](leg_odometry_benchmark.md) and the

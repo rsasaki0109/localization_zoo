@@ -1,4 +1,4 @@
-# Leg odometry: Bloesch EKF, contact-aided InEKF and invariant smoother
+# Leg odometry: Bloesch EKF, contact-aided InEKF, invariant smoother and P-MUSE
 
 Kinematic-inertial odometry for quadruped robots: IMU plus joint encoders and
 foot contact flags, no camera or LiDAR. The robot model comes from a URDF, and
@@ -58,6 +58,30 @@ CSVs of a published proprioceptive benchmark, with that benchmark's metric.
   - contact loops that reach the marginalised state are dropped.
 
   The run history is under "Invariant smoother runs" below.
+- **P-MUSE**: Y. Nisticò, J. C. V. Soares, L. Amatucci, G. Fink, C. Semini,
+  "MUSE: A Real-Time Multi-Sensor State Estimator for Quadruped Robots",
+  IEEE RA-L 10(5), 2025 (arXiv 2503.12101), proprioceptive mode. It is written
+  from the paper:
+  - attitude: a nonlinear observer (Grip et al. 2015) and an exogenous Kalman
+    filter linearised about it (eq. 6);
+  - leg odometry: the mean of -(J q̇ + ω × r) over the stance legs (eqs. 3-4);
+  - fusion: a linear KF on world position and velocity, driven by the rotated
+    specific force and updated with the leg velocity (eqs. 7-10).
+
+  The paper gives no gains, covariances or thresholds. They are taken from
+  the configuration of the authors' public code (`iit-DLSLab/muse`,
+  BSD-3-Clause; branch `main` = ANYmal defaults, `--muse-config master` =
+  Unitree defaults). That code was read for values and update order only.
+  Choices the paper leaves open (documented in `muse.h`):
+  - the yaw reference of P-MUSE: as in the code, a pseudo-magnetometer equal
+    to the XKF's own previous estimate;
+  - the standard Kalman gain instead of the printed eq. 6c;
+  - no update without a stance leg;
+  - contact from the dataset flags (the CSVs have no joint torques for
+    eqs. 1-2);
+  - no slip detection (eq. 5 needs the controller's desired foot velocities,
+    and the public code does not implement it). This is the paper's
+    "P-MUSE no SD".
 
 `urdf_kinematics.h` is a small URDF reader with serial-chain forward kinematics
 and analytic Jacobians. It supports fixed, revolute, continuous and prismatic
@@ -161,6 +185,11 @@ CYN-1 (296 m), ATE [m] and translational RPE over 1 m [m]:
 | **IS**, window 3 (`is_benchmark`) | 1.422 | 0.0563 | 0.459 |
 | **IS**, window 3, slip rejection + contact loop (`is_benchmark_sr_cl`) | **1.203** | 0.0462 | 0.445 |
 | IS, window 1 (`is_benchmark_window1`) | 1.421 | 0.0563 | 0.459 |
+| IS, slip rejection only (`is_benchmark_sr`, diagnostic) | 1.203 | 0.0444 | 0.445 |
+| IS, contact loop only (`is_benchmark_cl`, diagnostic) | 1.421 | 0.0562 | 0.461 |
+| P-MUSE, code's ANYmal values (`muse_main`) | 32.133 | 0.0746 | 1.790 |
+| P-MUSE, code's Unitree values (`muse_master`) | 17.312 | 0.0745 | 4.286 |
+| P-MUSE, NLO kp 0.1 (`muse_main_kp0.1`, diagnostic) | 26.894 | 0.0748 | 1.208 |
 
 ARC-3 (317 m, no published numbers):
 
@@ -182,6 +211,11 @@ ARC-3 (317 m, no published numbers):
 | **IS**, window 3 (`is_benchmark`) | 0.861 | 0.0843 | 0.722 |
 | **IS**, window 3, slip rejection + contact loop (`is_benchmark_sr_cl`) | 1.246 | 0.0777 | 0.523 |
 | IS, window 1 (`is_benchmark_window1`) | 0.861 | 0.0843 | 0.723 |
+| IS, slip rejection only (`is_benchmark_sr`, diagnostic) | 1.246 | 0.0777 | 0.523 |
+| IS, contact loop only (`is_benchmark_cl`, diagnostic) | 0.862 | 0.0844 | 0.724 |
+| P-MUSE, code's ANYmal values (`muse_main`) | 6.182 | 0.0937 | 0.656 |
+| P-MUSE, code's Unitree values (`muse_master`) | 13.774 | 0.0944 | 14.267 |
+| P-MUSE, NLO kp 0.1 (`muse_main_kp0.1`, diagnostic) | 3.041 | 0.0937 | 0.592 |
 
 ### What the numbers say
 
@@ -290,9 +324,56 @@ ARC-3 (317 m, no published numbers):
 
     The bugs were diagnosed on CYN-1 prefixes. The numbers above are the
     third run, with unchanged variants.
+  - **Why slip rejection hurts the ARC-3 ATE** (`sr_cl_diagnosis` in
+    `grandtour_variants.json`; numbers in
+    [`heading_diagnosis.json`](../../experiments/results/leg_odometry_grandtour/heading_diagnosis.json),
+    from 2 s windows of yaw increment error against the ground truth):
+    - It is slip rejection alone: SR only gives 1.246 m, CL only 0.862 m
+      (as without either). With window 3 and the benchmark contact noise, the
+      contact loop changes nothing measurable on either sequence.
+    - Every smoother variant under-turns by about 0.5-1 % of the turn angle
+      (slope of window error against ground-truth turn: -0.006 on ARC-3,
+      -0.013 on CYN-1). Without SR the errors of left and right turns
+      cancel on ARC-3 (-26.4° and +31.4°, net +3.3°).
+    - SR lowers the local heading error (sum of absolute window errors
+      98.6° → 86.6° on ARC-3, 68.0° → 64.9° on CYN-1), but on ARC-3 almost
+      only in right turns (+31.4° → +18.2°; left -26.4° → -25.6°). The net
+      heading drift becomes -8.9°, and the ATE follows the net drift.
+    - The gyro-bias estimate is not the cause: the difference of the IMU-z
+      bias estimates integrates to 1.4° over ARC-3.
+    - On CYN-1 the same mechanism lowers the net drift (-2.3° → -0.8°), so
+      the ATE gain there is partly the same cancellation effect. The sign of
+      the SR effect on ATE is not robust across these two sequences; its
+      effect on local heading error is.
   - **Runtime.** About 0.9 ms per step with window 3 and 0.45 ms with window
     1, against 0.11-0.58 ms (WS 1-5) for the authors' IS in the benchmark
     paper on its own hardware.
+- **P-MUSE does not reproduce Table I** (negative result). The protocol and
+  the three variants were committed before the full runs (`muse_protocol` in
+  `grandtour_variants.json`).
+  - ATE: `muse_main` 32.1 m on CYN-1 and 6.18 m on ARC-3, against 2.269 m
+    for MUSE in Table I and 1.244 m for the authors' ARC-3 trajectory.
+  - The leg velocity and the fusion work: translational RPE over 1 m is
+    0.075 m on CYN-1 against 0.072 m for the authors' trajectory. The loss is
+    heading. The attitude filter's gyro bias about the vertical
+    drifts to about 1e-2 rad/s (final estimate, `stats.json` of the run), and
+    the net heading drift over CYN-1 is -369° (`heading_diagnosis.json`).
+  - **The authors' public attitude code shows the same drift.** Built
+    from its headers with a small driver
+    (`evaluation/muse_code_attitude/`, BSD-3 code, not committed) and run with
+    its ANYmal configuration on the first 20000 rows of CYN-1, it drifts
+    17.4° in yaw, against 35.4° for this implementation and 0.75° for the
+    authors' distributed MUSE trajectory
+    ([`muse_code_attitude.json`](../../experiments/results/leg_odometry_grandtour/muse_code_attitude.json)).
+    So the published configuration does not give Table I either, and the
+    setting used for Table I is unknown.
+  - The factor of two between this implementation and the public code
+    remains. Known differences: the code adds the NLO correction without
+    re-projecting R onto SO(3), parametrises the XKF error through
+    quaternion maps, and resets the XKF only on a 180° disagreement. These
+    were not reproduced.
+  - A lower NLO gain (kp 0.1, chosen on the CYN-1 prefix) helps ARC-3
+    (3.04 m) but not CYN-1 (26.9 m).
 - **Runtime.** On one core of an Intel Xeon at 2.1 GHz: about 24 µs per
   400 Hz step for Bloesch and 48 µs for InEKF, using dynamic-size Eigen
   matrices. The paper reports 0.02 ms for its IEKF on unspecified hardware.
@@ -374,12 +455,20 @@ kinematic measurements that follow, for a quadruped trot.
     reporting contact;
   - contact loops are built only along static contact runs, and the window
     stays bounded.
+- **P-MUSE:**
+  - the stance-leg mean of eqs. 3-4 is the IMU velocity (contact changes,
+    where the simulator's finite-difference foot velocity is wrong, are
+    marked as swing);
+  - the NLO and XKF level a tilted start and estimate the observable gyro
+    bias, accelerometer-only and with the default pseudo-magnetometer;
+  - a noise-free trot is tracked with both value sets.
 
 ## Scope and next steps
 
 - **Quadrupeds only.** Humanoids are out of scope until a public dataset with
   published kinematic-inertial numbers exists; flat-foot (6-DoF) contacts are
   not implemented.
-- **Slip handling beyond the contact noise is not implemented.** This includes
-  the benchmark's slip rejection and the invariant smoother of Yoon et al.
-  (T-RO 2024).
+- **MUSE slip detection (eq. 5) is not implemented**: it needs the
+  controller's desired foot velocities, which the GrandTour CSVs do not have.
+- **Open: why the published MUSE trajectory keeps its heading** while the
+  public attitude code with its ANYmal configuration does not.

@@ -132,6 +132,8 @@ CYN-1 (296 m), ATE [m] and translational RPE over 1 m [m]:
 | InEKF, Hartley Table 1 noise | 7.727 | 0.1392 | 0.678 |
 | Bloesch, Hartley Table 1 noise | diverged (row 82214) | | |
 | Bloesch, Hartley Table 1 noise, no bias estimation | 2.038 | 0.0420 | 0.401 |
+| Bloesch, constraint by projection (`--oc-projection`) | 1.485 | 0.0585 | 0.635 |
+| Bloesch, Hartley Table 1 noise, constraint by projection | 7.527 | 0.1344 | 0.689 |
 
 ARC-3 (317 m, no published numbers):
 
@@ -148,6 +150,8 @@ ARC-3 (317 m, no published numbers):
 | InEKF, Hartley Table 1 noise | 3.139 | 0.1933 | 1.324 |
 | Bloesch, Hartley Table 1 noise | diverged (row 31716) | | |
 | Bloesch, Hartley Table 1 noise, no bias estimation | 1.349 | 0.0792 | 0.435 |
+| Bloesch, constraint by projection (`--oc-projection`) | 0.867 | 0.0874 | 1.048 |
+| Bloesch, Hartley Table 1 noise, constraint by projection | 3.235 | 0.1763 | 1.293 |
 
 ### What the numbers say
 
@@ -208,10 +212,31 @@ ARC-3 (317 m, no published numbers):
   benchmark noise.
 - **Bloesch with the Hartley Table 1 noise diverges on both sequences.** With
   the bias estimation disabled (Sec. IV-A allows this at runtime), it is stable:
-  2.04 m on CYN-1 and 1.35 m on ARC-3. The divergence comes from the
-  observability-constrained IMU readings of eqs. 77-78. They divide the
-  correction between two a-priori states by dt² / 2. A large update makes
-  f*_{k,1} large, and with a bias noise of 1e-6 the filter blows up.
+  2.04 m on CYN-1 and 1.35 m on ARC-3.
+  - **Cause.** The observability-constrained IMU reading f*_{k,1} of eq. 77
+    divides the change between two a-priori positions by dt²/2. Each update is
+    therefore amplified 1.6e5 times. On ARC-3, f*_{k,1} is 16-40 m/s² in normal
+    operation and spikes to 1e3-1e4 just before the divergence at row 31716.
+    The state then explodes within 25 steps while P stays well conditioned:
+    a large update makes f*_{k,1} large, which feeds the next update through
+    F_k.
+  - **Opt-in fix (not in the paper).** `--oc-projection` enforces the same
+    constraint the way Huang, Mourikis and Roumeliotis do (IJRR 2010), which
+    the paper cites in Sec. IV-B. F_k and H_k are evaluated at the latest
+    estimates, then replaced by the closest matrices that satisfy
+    F_k U_k = U_{k+1} and H_k U = 0, with U (eq. 66) taken at the a-priori
+    estimates. The observability unit test covers it.
+  - **Result.** The protocol and success criteria were committed before the
+    full runs (`oc_projection_protocol` in `grandtour_variants.json`). Both
+    criteria are met:
+    - with the Hartley Table 1 noise it finishes both sequences: 7.53 m on
+      CYN-1 and 3.24 m on ARC-3, close to the InEKF with the same noise
+      (7.73 / 3.14 m);
+    - with the benchmark noise it is within 4 % of eqs. 71-79: 1.485 vs
+      1.431 m and 0.867 vs 0.855 m.
+  - **What it does not change.** The Hartley Table 1 noise remains a poor fit
+    for ANYmal: disabling the bias estimation is still better (2.04 /
+    1.35 m). The default stays the paper's eqs. 71-79.
 - **Runtime.** On one core of an Intel Xeon at 2.1 GHz: about 24 µs per
   400 Hz step for Bloesch and 48 µs for InEKF, using dynamic-size Eigen
   matrices. The paper reports 0.02 ms for its IEKF on unspecified hardware.

@@ -42,7 +42,12 @@ Findings:
   bug in the contact augmentation. It was found by that step-by-step match,
   fixed, and covered by a unit test.
 - Bloesch with Hartley's Table 1 noise diverges unless bias estimation is
-  off.
+  off. The cause is the 2/dt² amplification of updates in f*_{k,1} (eq. 77).
+  The opt-in `--oc-projection` enforces the same constraint by Huang et
+  al.'s projection. It removes the divergence (7.53 / 3.24 m) and stays
+  within 4 % of eqs. 71-79 with the benchmark noise (1.485 / 0.867 m). It was
+  checked against a protocol committed before the runs. The default is
+  unchanged; promotion is the owner's decision.
 - Table I's "RPE [°]" row is evo's unitless `rot_part`, and it depends on the
   output frame.
 
@@ -1207,3 +1212,7 @@ independent. Each item says what "done" means.
 - Is NCLT the second benchmark to grow (Phase 3), or is another dataset
   preferred?
 - Priority between speed (item 5) and bindings (item 7).
+- Leg odometry: should `--oc-projection` become the Bloesch default? It
+  removes the divergence with large IMU/bias noise. It is within 4 % of the
+  paper's eqs. 71-79 with the benchmark noise, but it is not the paper's
+  method.

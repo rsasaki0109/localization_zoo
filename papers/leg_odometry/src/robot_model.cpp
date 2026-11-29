@@ -45,14 +45,15 @@ RobotKinematics::RobotKinematics(const UrdfModel& model, const RobotConfig& conf
   if (!config.imu_link.empty()) T_base_imu_ = model.fixedTransform(config.base_link, config.imu_link);
 }
 
-FootMeasurement RobotKinematics::foot(int leg, const Eigen::VectorXd& q, bool contact, double encoder_variance) const {
+FootMeasurement RobotKinematics::foot(int leg, const Eigen::VectorXd& q, bool contact, double encoder_variance,
+                                      bool ignore_lever_arm) const {
   Eigen::Vector3d p_base;
   Eigen::MatrixXd J_base;
   chains_[leg].compute(q, &p_base, &J_base);
   const Eigen::Matrix3d R_bi = T_base_imu_.linear();
   FootMeasurement m;
   m.contact = contact;
-  m.position = R_bi.transpose() * (p_base - T_base_imu_.translation());
+  m.position = R_bi.transpose() * (ignore_lever_arm ? p_base : Eigen::Vector3d(p_base - T_base_imu_.translation()));
   const Eigen::MatrixXd J = R_bi.transpose() * J_base;
   m.encoder_covariance = encoder_variance * J * J.transpose();
   return m;

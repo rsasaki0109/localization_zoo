@@ -28,24 +28,26 @@ checked against evo. One noise set for both sequences.
 ATE:
 - Bloesch: CYN-1 1.431 m against 1.406 m (IEKF) and 1.363 m (smoother) in
   Table I; ARC-3 0.855 m.
+- InEKF: CYN-1 1.422 m; ARC-3 0.860 m.
 - Bloesch without the Sec. IV-B constraint: 9.99 / 5.19 m.
-- InEKF: CYN-1 5.65 m, from a yaw drift; ARC-3 1.94 m.
 
-Negative and open findings:
-- The InEKF yaw drift grows with the IMU noise.
-- Bloesch with Hartley's Table 1 noise diverges unless bias estimation is
-  off.
+Findings:
 - The authors' IEKF, built and re-run here, reproduces Table I exactly
   (1.405668 m). The two CYN-1 IEKF files on their Drive (23.9 m and 5.2 m)
   do not come from that code. The uninitialised-covariance fix does not
   change the output.
+- With that code's choices as opt-in flags, this InEKF reproduces the
+  authors' CYN-1 trajectory to 2.6e-8 m.
+- The first InEKF results (5.65 / 1.94 m, yaw drift) came from an indexing
+  bug in the contact augmentation. It was found by that step-by-step match,
+  fixed, and covered by a unit test.
+- Bloesch with Hartley's Table 1 noise diverges unless bias estimation is
+  off.
 - Table I's "RPE [°]" row is evo's unitless `rot_part`, and it depends on the
   output frame.
 
 Out of the LiDAR scope of CONTRIBUTING.md; kept, like the IMU modules, as a
-separate track with its own benchmark. Next step: find which difference to the
-authors' IEKF (dt² noise, base-frame kinematics without lever arm, identity
-init, KAIST propagation changes) removes this implementation's yaw drift.
+separate track with its own benchmark.
 
 ### Table 6 pins for ELO and InTEn-LOAM (2026-11-05)
 

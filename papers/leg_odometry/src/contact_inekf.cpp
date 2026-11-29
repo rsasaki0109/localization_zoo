@@ -91,12 +91,16 @@ void ContactInekf::predict(const Eigen::Vector3d& gyro, const Eigen::Vector3d& a
     for (int s = 0; s < K; ++s) A.block<3, 3>(idxContact(s), idxBg()) = -skew(d_[s]) * R;
     A.block<3, 3>(3, idxBa()) = -R;
   }
-  const Eigen::MatrixXd Phi = expmSeries(A * dt);
+  if (params_.kaist_position_terms) A.block<3, 3>(6, 0) = 0.5 * skew(g) * dt;
+  const Eigen::MatrixXd Phi = params_.first_order_discretisation
+                                  ? Eigen::MatrixXd(Eigen::MatrixXd::Identity(N, N) + A * dt)
+                                  : expmSeries(A * dt);
 
   // Qbar = [Ad_X 0; 0 I] Cov(w) [Ad_X 0; 0 I]^T, Cov(w) in the body frame.
   Eigen::MatrixXd Qc = Eigen::MatrixXd::Zero(N, N);
   Qc.block<3, 3>(0, 0).diagonal().setConstant(nz.gyro);
   Qc.block<3, 3>(3, 3).diagonal().setConstant(nz.acc);
+  if (params_.kaist_position_terms) Qc.block<3, 3>(6, 6).diagonal().setConstant(nz.acc * 0.5 * dt * dt);
   for (int s = 0; s < K; ++s) Qc.block<3, 3>(idxContact(s), idxContact(s)).diagonal().setConstant(nz.foot_contact);
   if (params_.estimate_biases) {
     Qc.block<3, 3>(idxBg(), idxBg()).diagonal().setConstant(nz.gyro_bias);
@@ -112,7 +116,7 @@ void ContactInekf::predict(const Eigen::Vector3d& gyro, const Eigen::Vector3d& a
     Adj.block<3, 3>(idxContact(s), 0) = skew(d_[s]) * R;
     Adj.block<3, 3>(idxContact(s), idxContact(s)) = R;
   }
-  const Eigen::MatrixXd PhiAdj = Phi * Adj;
+  const Eigen::MatrixXd PhiAdj = params_.first_order_discretisation ? Adj : Eigen::MatrixXd(Phi * Adj);
   const Eigen::MatrixXd Qd = PhiAdj * Qc * PhiAdj.transpose() * dt;  // eq. (61)
   P_ = Phi * P_ * Phi.transpose() + Qd;                                // eq. (51)
   P_ = 0.5 * (P_ + P_.transpose());
@@ -120,8 +124,14 @@ void ContactInekf::predict(const Eigen::Vector3d& gyro, const Eigen::Vector3d& a
   // eq. (50): mean propagation, contacts and biases constant (eq. 47).
   const Eigen::Vector3d phi = w * dt;
   const Eigen::Matrix3d G0 = gammaPhi(0, phi), G1 = gammaPhi(1, phi), G2 = gammaPhi(2, phi);
-  x_.p = x_.p + x_.v * dt + R * G2 * a * dt * dt + 0.5 * g * dt * dt;
-  x_.v = x_.v + R * G1 * a * dt + g * dt;
+  if (params_.euler_mean) {
+    const Eigen::Vector3d acc_w = R * a + g;
+    x_.p = x_.p + x_.v * dt + 0.5 * acc_w * dt * dt;
+    x_.v = x_.v + acc_w * dt;
+  } else {
+    x_.p = x_.p + x_.v * dt + R * G2 * a * dt * dt + 0.5 * g * dt * dt;
+    x_.v = x_.v + R * G1 * a * dt + g * dt;
+  }
   x_.R = R * G0;
 }
 
@@ -143,6 +153,7 @@ void ContactInekf::update(const std::vector<FootMeasurement>& feet) {
   if (!initialized_) throw std::logic_error("ContactInekf::update before initialize");
   if (static_cast<int>(feet.size()) != n_) throw std::invalid_argument("ContactInekf::update: wrong foot count");
   const LegOdometryNoise& nz = params_.noise;
+  const Eigen::Matrix3d R_pre = x_.R;
 
   // 1. Correct with every foot that is in contact and already in the state.
   std::vector<int> slots;
@@ -194,18 +205,19 @@ void ContactInekf::update(const std::vector<FootMeasurement>& feet) {
     Eigen::MatrixXd F = Eigen::MatrixXd::Zero(N + 3, N);
     for (int r = 0, c = 0; r < N + 3; ++r) {
       if (r >= ins && r < ins + 3) {
-        F.block<1, 3>(r, 6 + (r - ins)) = Eigen::RowVector3d::Unit(r - ins);  // copy xi_p
+        F(r, 6 + (r - ins)) = 1.0;  // copy xi_p
         continue;
       }
       F(r, c++) = 1.0;
     }
     Eigen::MatrixXd Pn = F * P_ * F.transpose();
     const Eigen::Matrix3d cov = feet[i].encoder_covariance + nz.kinematics * Eigen::Matrix3d::Identity();
-    Pn.block<3, 3>(ins, ins) += x_.R * cov * x_.R.transpose() +
+    const Eigen::Matrix3d R_new = params_.pre_correction_rotation_for_new_contacts ? R_pre : x_.R;
+    Pn.block<3, 3>(ins, ins) += R_new * cov * R_new.transpose() +
                                 params_.new_contact_position * Eigen::Matrix3d::Identity();
     P_ = Pn;
     order_.push_back(i);
-    d_.push_back(x_.p + x_.R * feet[i].position);
+    d_.push_back(x_.p + R_new * feet[i].position);
   }
 }
 

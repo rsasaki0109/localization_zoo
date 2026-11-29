@@ -147,7 +147,7 @@ against evo. ATE in metres:
 | IEKF (authors' code re-run here) / invariant smoother (authors' trajectory) | 1.406 / 1.363 | 0.900 / 0.894 |
 | Bloesch EKF (benchmark noise) | 1.431 | 0.855 |
 | Bloesch EKF without the observability constraint | 9.989 | 5.194 |
-| Contact-aided InEKF (benchmark noise) | 5.645 | 1.940 |
+| Contact-aided InEKF (benchmark noise) | 1.422 | 0.860 |
 
 Full table, protocol caveats and negative results:
 [`docs/leg_odometry_benchmark.md`](leg_odometry_benchmark.md) and the

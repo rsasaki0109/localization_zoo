@@ -25,6 +25,21 @@ struct ContactInekfParams {
   // Prior variance of a newly added contact point beyond the kinematic
   // noise (eq. 32 has none).
   double new_contact_position = 0.0;
+
+  // Not in the paper; default off.  Choices of the IIT DLS benchmark's IEKF
+  // (iekf/src/InEKF/InEKF.cpp, KAIST invariant smoother code), for the
+  // ablation in the README:
+  // Phi = I + A dt and Q_d = Adj Qc Adj^T dt (no Phi around the noise).
+  bool first_order_discretisation = false;
+  // A(p, R) = 1/2 g^x dt and accelerometer noise 1/2 dt^2 Qa on the
+  // position block ("added by Z1").
+  bool kaist_position_terms = false;
+  // Mean: R Exp(w dt), v += (R a + g) dt, p += v dt + 1/2 (R a + g) dt^2
+  // instead of eq. (50).
+  bool euler_mean = false;
+  // New contacts are placed with the rotation from before this step's
+  // correction (d = p+ + R- h_p, G = R-), as the benchmark code does.
+  bool pre_correction_rotation_for_new_contacts = false;
 };
 
 class ContactInekf {

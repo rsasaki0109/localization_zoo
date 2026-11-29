@@ -48,8 +48,9 @@ with the benchmark to 5e-10, which is the precision of the CSV.
   IMU-frame inertial data.
 - **Initial attitude.** Roll and pitch come from the first accelerometer
   sample; yaw and position start at zero. This is `--init gravity`, the
-  default. `--init identity` starts from the identity rotation, as the
-  benchmark's IEKF does.
+  default. `--init identity` starts the IMU frame at the identity rotation;
+  `--init base-identity` starts the base frame there, as the benchmark's IEKF
+  does.
 - **Swing feet in Bloesch.** Eq. 21 sets the foothold noise to "infinity (or
   a very large value)" while the foot is in the air. The default takes that
   limit literally: a swing foothold is left out of the update and is
@@ -125,9 +126,10 @@ CYN-1 (296 m), ATE [m] and translational RPE over 1 m [m]:
 | IS, authors' distributed trajectory | 1.363 | 0.0425 | 0.498 |
 | MUSE, authors' distributed trajectory | 2.270 | 0.0722 | 0.413 |
 | **Bloesch** (`bloesch_benchmark`) | **1.431** | 0.0552 | 0.469 |
-| **InEKF** (`inekf_benchmark`) | 5.645 | 0.0481 | 0.690 |
+| **InEKF** (`inekf_benchmark`) | **1.422** | 0.0562 | 0.461 |
+| InEKF with the benchmark code's choices (`inekf_benchmark_authors_parity`) | 1.406 | 0.0431 | 0.491 |
 | Bloesch without Sec. IV-B constraint | 9.989 | 0.2033 | 1.001 |
-| InEKF, Hartley Table 1 noise | 28.133 | 0.0487 | 2.361 |
+| InEKF, Hartley Table 1 noise | 7.727 | 0.1392 | 0.678 |
 | Bloesch, Hartley Table 1 noise | diverged (row 82214) | | |
 | Bloesch, Hartley Table 1 noise, no bias estimation | 2.038 | 0.0420 | 0.401 |
 
@@ -140,9 +142,10 @@ ARC-3 (317 m, no published numbers):
 | IS, authors' distributed trajectory | 0.894 | 0.0703 | 0.792 |
 | MUSE, authors' distributed trajectory | 1.244 | 0.0846 | 0.427 |
 | **Bloesch** (`bloesch_benchmark`) | **0.855** | 0.0839 | 0.742 |
-| **InEKF** (`inekf_benchmark`) | 1.940 | 0.0841 | 0.745 |
+| **InEKF** (`inekf_benchmark`) | **0.860** | 0.0845 | 0.724 |
+| InEKF with the benchmark code's choices (`inekf_benchmark_authors_parity`) | 0.900 | 0.0688 | 0.781 |
 | Bloesch without Sec. IV-B constraint | 5.194 | 0.2000 | 2.058 |
-| InEKF, Hartley Table 1 noise | 14.208 | 0.0841 | 4.702 |
+| InEKF, Hartley Table 1 noise | 3.139 | 0.1933 | 1.324 |
 | Bloesch, Hartley Table 1 noise | diverged (row 31716) | | |
 | Bloesch, Hartley Table 1 noise, no bias estimation | 1.349 | 0.0792 | 0.435 |
 
@@ -160,51 +163,57 @@ ARC-3 (317 m, no published numbers):
   - The two CYN-1 IEKF files on the benchmark's Drive (2026-10-26) do not come
     from this code: `tum/iekf_traj_tum.csv` scores 23.921 m and
     `iekf/fused_state.csv` 5.225 m. Use the re-run, not those files.
-- **Bloesch, written from the 2012 paper, is level with the best published
-  filters on CYN-1.**
-  - CYN-1: 1.431 m ATE, against 1.406 m (IEKF) and 1.363 m (IS).
-  - ARC-3: 0.855 m, against 0.894 m (IS) and 0.900 m (IEKF).
-  - Its translational RPE over 1 m is higher than IS on CYN-1 (0.055 vs
-    0.043 m) and equal on ARC-3.
+- **Both filters, written from the papers, are level with the best published
+  filters.**
+  - CYN-1: Bloesch 1.431 m and InEKF 1.422 m ATE, against 1.406 m (IEKF) and
+    1.363 m (IS).
+  - ARC-3: Bloesch 0.855 m and InEKF 0.860 m, against 0.894 m (IS) and
+    0.900 m (IEKF).
+  - Their translational RPE over 1 m is higher than IS on CYN-1 (0.055 and
+    0.056 vs 0.043 m) and about equal on ARC-3 (0.084 vs 0.070 m).
+- **The InEKF matches the benchmark's IEKF code exactly when given that code's
+  choices.** `inekf_benchmark_authors_parity` turns on, as opt-in flags that
+  are not in the paper:
+  - base-frame kinematics without the IMU lever arm;
+  - `Phi = I + A dt`, with the noise mapped without Phi;
+  - the KAIST position terms;
+  - Euler mean propagation;
+  - the pre-correction rotation for new contacts;
+  - the base frame aligned with the world at start;
+  - g = 9.80665 and a fixed dt of 2.5 ms.
+
+  With these, the trajectory stays within 2.6e-8 m of the re-run authors' code
+  over all of CYN-1, and the ATE is 1.405668 m (Table I). The paper-faithful
+  defaults give 1.422 m on CYN-1 and 0.860 m on ARC-3, against 1.406 m and
+  0.900 m for the benchmark's choices: about even.
 - **The observability constraint is what makes Bloesch work.**
   - With the same noise, the plain EKF of Sec. III-D drifts in yaw: ATE rises
     7x on CYN-1 (1.43 → 9.99 m) and 6x on ARC-3 (0.86 → 5.19 m).
   - Translational RPE rises 3.7x on CYN-1 and 2.4x on ARC-3.
   - This is the inconsistency the paper's Sec. IV-B predicts, now measured on
     a real robot.
-- **InEKF (this implementation) drifts in yaw on CYN-1.** With the benchmark
-  noise, the heading error reaches about 60° relative to Bloesch at t = 300 s
-  and partly returns (ATE 5.6 m). Its translational RPE (0.048 m) and the
-  body-aligned rotation (0.69°) stay close to the others. The drift grows with
-  the IMU process noise relative to the kinematic noise:
-  - with gyro and contact noise both at 1e-4 (the benchmark values used as
-    densities, before the dt conversion), ATE is 9.2 m;
-  - with the Hartley Table 1 noise, ATE is 28.1 m on CYN-1 and 14.2 m on ARC-3.
-
-  Checks that rule out an implementation error:
-  - the noise-free tests below track ground truth;
-  - a yaw/translation error stays exactly constant, as in Hartley's Theorem 2;
-  - covariance propagation and update are equivariant to a world translation
-    (checked step by step in development).
-
-  The authors' IEKF reaches 1.406 m on the same data with the same tuning.
-  It differs from this implementation in several ways:
-  - its noise is discretised with dt² (the `benchmark` set here is converted
-    to match);
-  - its kinematics are base-frame, with no IMU lever arm;
-  - it starts from the identity attitude;
-  - it has the KAIST changes (`Phi = I + A dt`, a ½ g× dt² position term, and
-    accelerometer noise on the position block).
-
-  Which of these removes the yaw drift is open.
+- **A bug in the first version of the InEKF, now fixed.** The first published
+  results (2026-11-29) showed the InEKF drifting in yaw: CYN-1 5.645 m and
+  ARC-3 1.940 m, and 28.13 / 14.21 m with the Hartley Table 1 noise. The cause
+  was an indexing error in the contact augmentation of eq. (32): the new
+  contact's y and z errors copied the position z error and an unrelated state,
+  instead of the position y and z errors.
+  - The noise-free tests, the Theorem 2 test and an equivariance check did not
+    catch it, because their covariances stay tiny.
+  - It was found by matching the benchmark's IEKF step by step. The test
+    `ContactAugmentationCopiesPositionErrorPerAxis` now covers it.
+  - All variants were re-run after the fix; the Bloesch results did not change.
+- **The Hartley Table 1 noise is a poor fit for ANYmal.** The InEKF gives
+  7.73 m on CYN-1 and 3.14 m on ARC-3, with 2-3x the translational RPE of the
+  benchmark noise.
 - **Bloesch with the Hartley Table 1 noise diverges on both sequences.** With
   the bias estimation disabled (Sec. IV-A allows this at runtime), it is stable:
   2.04 m on CYN-1 and 1.35 m on ARC-3. The divergence comes from the
   observability-constrained IMU readings of eqs. 77-78. They divide the
   correction between two a-priori states by dt² / 2. A large update makes
   f*_{k,1} large, and with a bias noise of 1e-6 the filter blows up.
-- **Runtime.** On one core of an Intel Xeon at 2.1 GHz: about 26 µs per
-  400 Hz step for Bloesch and 55 µs for InEKF, using dynamic-size Eigen
+- **Runtime.** On one core of an Intel Xeon at 2.1 GHz: about 24 µs per
+  400 Hz step for Bloesch and 48 µs for InEKF, using dynamic-size Eigen
   matrices. The paper reports 0.02 ms for its IEKF on unspecified hardware.
 
 Both sequences are development data: the variants were chosen without
@@ -267,7 +276,8 @@ kinematic measurements that follow, for a quadruped trot.
 - **Noise-free tracking** for both filters on the trot. Over 20 s
   (about 18 m), the position error stays below 5 cm and the attitude error
   below 0.6°.
-- **InEKF contact augmentation and marginalisation** follow the stance pattern.
+- **InEKF contact augmentation and marginalisation** follow the stance pattern;
+  the augmentation copies the position error per axis (eq. 32).
 - **Hartley's Theorem 2:** an initial yaw and translation error is carried
   unchanged.
 - **Bloesch Sec. IV-B:** along the unobservable yaw and translation directions

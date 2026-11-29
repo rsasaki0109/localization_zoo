@@ -42,7 +42,11 @@ class RobotKinematics {
   const Eigen::Isometry3d& baseToImu() const { return T_base_imu_; }
 
   // Foot position in the IMU frame and its encoder covariance J R_a J^T.
-  FootMeasurement foot(int leg, const Eigen::VectorXd& q, bool contact, double encoder_variance) const;
+  // ignore_lever_arm (not in either paper, default off): keep the IMU axes
+  // but measure the foot from the base origin, as the IIT DLS benchmark's
+  // filters do.
+  FootMeasurement foot(int leg, const Eigen::VectorXd& q, bool contact, double encoder_variance,
+                       bool ignore_lever_arm = false) const;
 
  private:
   std::vector<LegChain> chains_;

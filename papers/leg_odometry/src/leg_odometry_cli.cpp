@@ -34,12 +34,20 @@ void usage() {
          "  --init-samples N          (default 1)\n"
          "  --no-oc                   Bloesch: plain EKF linearisation (no Sec. IV-B constraint)\n"
          "  --no-bias                 do not estimate IMU biases\n"
+         "  Not in the papers, default off (IIT DLS benchmark IEKF choices, for ablation):\n"
+         "  --no-imu-lever-arm        foot vectors from the base origin, IMU axes\n"
+         "  --inekf-first-order       InEKF: Phi = I + A dt, Q_d = Adj Qc Adj^T dt\n"
+         "  --inekf-kaist-terms       InEKF: 1/2 g^x dt in A(p,R), acc noise on position\n"
+         "  --inekf-euler-mean        InEKF: Euler mean propagation instead of eq. 50\n"
+         "  --inekf-stale-contact-rotation  InEKF: new contacts use the pre-correction rotation\n"
          "  --gyro V --acc V --gyro-bias V --acc-bias V --foot-contact V --foot-swing V\n"
          "  --kinematics V --encoder V   noise variances (see types.h)\n"
          "  --prior-orientation V --prior-velocity V --prior-position V\n"
          "  --prior-gyro-bias V --prior-acc-bias V\n"
          "  --gravity G               (default 9.81)\n"
          "  --initial-position X Y Z  initial IMU position (default 0 0 0)\n"
+         "  --init base-identity      base frame aligned with the world (IIT DLS benchmark IEKF)\n"
+         "  --fixed-dt DT             integrate every step with DT instead of the time stamps\n"
          "  --stats <json>            write run statistics\n";
 }
 
@@ -57,10 +65,12 @@ int main(int argc, char** argv) {
   std::string method, robot_path, sensor_path, out_path, stats_path, init = "gravity";
   int init_samples = 1;
   bool oc = true, biases = true;
+  bool no_lever_arm = false, first_order = false, kaist_terms = false, euler_mean = false, stale_rot = false;
   LegOdometryNoise noise;
   LegOdometryPrior prior;
   double gravity = 9.81;
   Eigen::Vector3d initial_position = Eigen::Vector3d::Zero();
+  double fixed_dt = 0.0;
   try {
     for (int i = 1; i < argc; ++i) {
       const std::string a = argv[i];
@@ -78,6 +88,11 @@ int main(int argc, char** argv) {
       else if (a == "--init-samples") init_samples = std::stoi(next());
       else if (a == "--no-oc") oc = false;
       else if (a == "--no-bias") biases = false;
+      else if (a == "--no-imu-lever-arm") no_lever_arm = true;
+      else if (a == "--inekf-first-order") first_order = true;
+      else if (a == "--inekf-kaist-terms") kaist_terms = true;
+      else if (a == "--inekf-euler-mean") euler_mean = true;
+      else if (a == "--inekf-stale-contact-rotation") stale_rot = true;
       else if (a == "--gyro") noise.gyro = num();
       else if (a == "--acc") noise.acc = num();
       else if (a == "--gyro-bias") noise.gyro_bias = num();
@@ -92,6 +107,7 @@ int main(int argc, char** argv) {
       else if (a == "--prior-gyro-bias") prior.gyro_bias = num();
       else if (a == "--prior-acc-bias") prior.acc_bias = num();
       else if (a == "--gravity") gravity = num();
+      else if (a == "--fixed-dt") fixed_dt = num();
       else if (a == "--initial-position") {
         initial_position.x() = num();
         initial_position.y() = num();
@@ -104,7 +120,8 @@ int main(int argc, char** argv) {
       usage();
       return 2;
     }
-    if (init != "gravity" && init != "identity") throw std::runtime_error("--init must be gravity or identity");
+    if (init != "gravity" && init != "identity" && init != "base-identity")
+      throw std::runtime_error("--init must be gravity, identity or base-identity");
 
     const RobotConfig cfg = loadRobotConfig(robot_path);
     const UrdfModel model = UrdfModel::fromFile(cfg.urdf);
@@ -151,7 +168,7 @@ int main(int argc, char** argv) {
         for (size_t k = 0; k < c_q[l].size(); ++k) q[k] = std::stod(tok.at(c_q[l][k]));
         const std::string& cs = tok.at(c_contact[l]);
         const bool contact = cs == "1" || cs == "True" || cs == "true" || (cs != "0" && cs != "False" && cs != "false" && std::stod(cs) != 0.0);
-        r.feet[l] = kin.foot(l, q, contact, noise.encoder);
+        r.feet[l] = kin.foot(l, q, contact, noise.encoder, no_lever_arm);
       }
       return r;
     };
@@ -165,6 +182,7 @@ int main(int argc, char** argv) {
 
     NavState x0;
     x0.p = initial_position;
+    if (init == "base-identity") x0.R = kin.baseToImu().linear();  // base axes = world axes
     if (init == "gravity") {
       Eigen::Vector3d acc = Eigen::Vector3d::Zero();
       const int n0 = std::max(1, std::min<int>(init_samples, static_cast<int>(rows.size())));
@@ -189,6 +207,10 @@ int main(int argc, char** argv) {
       p.prior = prior;
       p.gravity = gravity;
       p.estimate_biases = biases;
+      p.first_order_discretisation = first_order;
+      p.kaist_position_terms = kaist_terms;
+      p.euler_mean = euler_mean;
+      p.pre_correction_rotation_for_new_contacts = stale_rot;
       inekf = std::make_unique<ContactInekf>(L, p);
       inekf->initialize(x0);
       inekf->update(rows[0].feet);
@@ -205,7 +227,7 @@ int main(int argc, char** argv) {
     write(rows[0].t, bloesch ? bloesch->state() : inekf->state());
     const auto t0 = std::chrono::steady_clock::now();
     for (size_t k = 1; k < rows.size(); ++k) {
-      const double dt = rows[k].t - rows[k - 1].t;
+      const double dt = fixed_dt > 0.0 ? fixed_dt : rows[k].t - rows[k - 1].t;
       if (bloesch) {
         bloesch->predict(rows[k - 1].w, rows[k - 1].a, dt);
         bloesch->update(rows[k].feet);

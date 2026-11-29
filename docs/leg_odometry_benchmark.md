@@ -19,12 +19,13 @@ from source, that code gives 1.405668 m ATE on CYN-1, equal to Table I
 | MUSE, authors' distributed trajectory | 2.270 | 0.0722 | 0.000672 | 0.578 | 0.002605 | 0.413 | - |
 | IEKF, authors' distributed trajectory | 23.921 | 0.6317 | 0.013484 | 2.220 | 0.041097 | 106.710 | - |
 | IS, authors' distributed trajectory | 1.363 | 0.0425 | 0.001965 | 0.565 | 0.002614 | 0.498 | - |
-| `inekf_benchmark` | 5.645 | 0.0481 | 0.000547 | 0.148 | 0.002037 | 0.690 | 55.7 |
-| `bloesch_benchmark` | 1.431 | 0.0552 | 0.000549 | 0.147 | 0.002045 | 0.469 | 25.9 |
-| `bloesch_benchmark_no_oc` | 9.989 | 0.2033 | 0.004511 | 0.141 | 0.002079 | 1.001 | 24.3 |
-| `inekf_hartley_table1` | 28.133 | 0.0487 | 0.000595 | 0.158 | 0.002041 | 2.361 | 54.2 |
+| `inekf_benchmark` | 1.422 | 0.0562 | 0.000548 | 0.150 | 0.002044 | 0.461 | 47.5 |
+| `bloesch_benchmark` | 1.431 | 0.0552 | 0.000549 | 0.147 | 0.002045 | 0.469 | 24.1 |
+| `bloesch_benchmark_no_oc` | 9.989 | 0.2033 | 0.004511 | 0.141 | 0.002079 | 1.001 | 25.0 |
+| `inekf_hartley_table1` | 7.727 | 0.1392 | 0.004070 | 0.119 | 0.002072 | 0.678 | 48.1 |
 | `bloesch_hartley_table1` | diverged (non-finite from row 82214) | | | | | | |
-| `bloesch_hartley_table1_no_bias` | 2.038 | 0.0420 | 0.000592 | 0.149 | 0.002033 | 0.401 | 29.7 |
+| `bloesch_hartley_table1_no_bias` | 2.038 | 0.0420 | 0.000592 | 0.149 | 0.002033 | 0.401 | 23.8 |
+| `inekf_benchmark_authors_parity` | 1.406 | 0.0431 | 0.000544 | 0.147 | 0.002041 | 0.491 | 27.3 |
 
 ## ARC-3
 
@@ -33,9 +34,10 @@ from source, that code gives 1.405668 m ATE on CYN-1, equal to Table I
 | MUSE, authors' distributed trajectory | 1.244 | 0.0846 | 0.000618 | 1.153 | 0.004190 | 0.427 | - |
 | IEKF, authors' distributed trajectory | 0.900 | 0.0688 | 0.000585 | 1.080 | 0.004174 | 0.781 | - |
 | IS, authors' distributed trajectory | 0.894 | 0.0703 | 0.000721 | 1.103 | 0.004227 | 0.792 | - |
-| `inekf_benchmark` | 1.940 | 0.0841 | 0.000570 | 0.296 | 0.002367 | 0.745 | 54.0 |
-| `bloesch_benchmark` | 0.855 | 0.0839 | 0.000592 | 0.299 | 0.002370 | 0.742 | 26.1 |
-| `bloesch_benchmark_no_oc` | 5.194 | 0.2000 | 0.005984 | 0.285 | 0.002476 | 2.058 | 27.3 |
-| `inekf_hartley_table1` | 14.208 | 0.0841 | 0.000589 | 0.311 | 0.002377 | 4.702 | 53.7 |
+| `inekf_benchmark` | 0.860 | 0.0845 | 0.000592 | 0.296 | 0.002370 | 0.724 | 48.0 |
+| `bloesch_benchmark` | 0.855 | 0.0839 | 0.000592 | 0.299 | 0.002370 | 0.742 | 23.0 |
+| `bloesch_benchmark_no_oc` | 5.194 | 0.2000 | 0.005984 | 0.285 | 0.002476 | 2.058 | 23.6 |
+| `inekf_hartley_table1` | 3.139 | 0.1933 | 0.002975 | 0.276 | 0.002403 | 1.324 | 48.0 |
 | `bloesch_hartley_table1` | diverged (non-finite from row 31716) | | | | | | |
-| `bloesch_hartley_table1_no_bias` | 1.349 | 0.0792 | 0.000580 | 0.285 | 0.002364 | 0.435 | 27.1 |
+| `bloesch_hartley_table1_no_bias` | 1.349 | 0.0792 | 0.000580 | 0.285 | 0.002364 | 0.435 | 24.0 |
+| `inekf_benchmark_authors_parity` | 0.900 | 0.0688 | 0.000585 | 0.320 | 0.002356 | 0.781 | 27.5 |

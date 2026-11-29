@@ -193,6 +193,38 @@ TEST(ContactInekf, ContactPointsFollowStancePattern) {
   }
 }
 
+// eq. (32): a new contact copies the position error, xi_d = xi_p, plus the
+// kinematic noise R J Sigma J^T R^T.  Two contacts added in one step must
+// not mix components.
+TEST(ContactInekf, ContactAugmentationCopiesPositionErrorPerAxis) {
+  ContactInekfParams p;
+  p.prior.position = 0.5;
+  ContactInekf f(2, p);
+  NavState x0;
+  x0.R = Eigen::AngleAxisd(0.4, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+  f.initialize(x0);
+  std::vector<FootMeasurement> feet(2);
+  for (int i = 0; i < 2; ++i) {
+    feet[i].contact = true;
+    feet[i].position = Eigen::Vector3d(0.3, 0.2 * i, -0.5);
+  }
+  feet[0].encoder_covariance = Eigen::Vector3d(1, 2, 3).asDiagonal();
+  feet[1].encoder_covariance = Eigen::Vector3d(10, 20, 30).asDiagonal();
+  const Eigen::MatrixXd P0 = f.covariance();
+  f.update(feet);
+  const Eigen::MatrixXd& P = f.covariance();
+  ASSERT_EQ(P.rows(), 21);
+  for (int i = 0; i < 2; ++i) {
+    const int d = 9 + 3 * i;
+    const Eigen::Matrix3d expected =
+        P0.block<3, 3>(6, 6) + x0.R * feet[i].encoder_covariance * x0.R.transpose();
+    EXPECT_TRUE((P.block<3, 3>(d, d).isApprox(expected, 1e-12))) << "contact " << i;
+    EXPECT_TRUE((P.block<3, 3>(d, 6).isApprox(P0.block<3, 3>(6, 6), 1e-12)));
+  }
+  EXPECT_TRUE((P.block<3, 3>(9, 12).isApprox(P0.block<3, 3>(6, 6), 1e-12)));
+  EXPECT_TRUE((P.block<6, 6>(15, 15).isApprox(P0.block<6, 6>(9, 9), 1e-12)));
+}
+
 // Hartley et al., Theorem 2 / Sec. 6.3: without noise and biases the
 // right-invariant error is independent of the trajectory.  A yaw rotation
 // and translation of the initial state (an unobservable direction) must be

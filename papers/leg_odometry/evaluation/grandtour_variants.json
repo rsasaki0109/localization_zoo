@@ -80,7 +80,26 @@
         "--no-bias"
       ],
       "note": "Bias estimation disabled, which Bloesch et al. Sec. IV-A allow at runtime."
+    },
+    {
+      "name": "inekf_benchmark_authors_parity",
+      "method": "inekf",
+      "noise": "benchmark",
+      "args": [
+        "--no-imu-lever-arm",
+        "--inekf-first-order",
+        "--inekf-kaist-terms",
+        "--inekf-euler-mean",
+        "--inekf-stale-contact-rotation",
+        "--init",
+        "base-identity",
+        "--gravity",
+        "9.80665",
+        "--fixed-dt",
+        "0.0025"
+      ],
+      "note": "Not in the paper: the choices of the benchmark's own IEKF code (base-frame kinematics without lever arm, Phi = I + A dt with Adj Q Adj^T dt noise, KAIST position terms, Euler mean, pre-correction rotation for new contacts, base frame = world at start, g = 9.80665, fixed dt). Reproduces that code's CYN-1 trajectory to 3e-8 m."
     }
   ],
-  "history": "The noise values were first used unconverted (the benchmark's 1e-4 gyro value as a density); InEKF then drifted in yaw on CYN-1 (ATE 9.2 m) and Bloesch scored 3.0 m. Reading the benchmark code showed its dt^2 discretisation, which gave the 'benchmark' conversion. The 'benchmark' and 'hartley_table1' sets were then declared together and run once on both sequences. The two ablations were added afterwards: 'bloesch_benchmark_no_oc' to repeat the paper's consistency argument, 'bloesch_hartley_table1_no_bias' while diagnosing the divergence of 'bloesch_hartley_table1' (first checked on the first 40000 rows of ARC-3). CYN-1 and ARC-3 are both development data; nothing was tuned on them."
+  "history": "The noise values were first used unconverted (the benchmark's 1e-4 gyro value as a density); InEKF then drifted in yaw on CYN-1 (ATE 9.2 m) and Bloesch scored 3.0 m. Reading the benchmark code showed its dt^2 discretisation, which gave the 'benchmark' conversion. The 'benchmark' and 'hartley_table1' sets were then declared together and run once on both sequences. The two ablations were added afterwards: 'bloesch_benchmark_no_oc' to repeat the paper's consistency argument, 'bloesch_hartley_table1_no_bias' while diagnosing the divergence of 'bloesch_hartley_table1' (first checked on the first 40000 rows of ARC-3). CYN-1 and ARC-3 are both development data; nothing was tuned on them. 2026-11-29 (later): the InEKF contact augmentation had an indexing bug (the new contact's y and z errors copied the position z error and an unrelated state instead of the position y and z errors). It inflated the contact covariances and caused the yaw drift reported before (CYN-1 5.645 m, ARC-3 1.940 m with the 'benchmark' noise; 28.13 / 14.21 m with 'hartley_table1'). It was found by matching the benchmark's IEKF step by step, fixed, covered by a unit test, and all variants were re-run. 'inekf_benchmark_authors_parity' was added then."
 }

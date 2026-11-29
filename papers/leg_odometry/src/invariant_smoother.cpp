@@ -18,7 +18,23 @@ Eigen::Matrix3d leftJacobianInverseSO3(const Eigen::Vector3d& w) {
   return Eigen::Matrix3d::Identity() - 0.5 * W + (1.0 / (th * th) - half * cot / (th * th)) * W * W;
 }
 
-constexpr double kFloor = 1e-12;  // keeps covariances of switched-off terms invertible
+// Variance given to switched-off terms (bias estimation off) so that the
+// covariances stay invertible.  Only used where the variance is zero: a
+// global floor would swamp the 1e-16-scale bias random walk per step.
+constexpr double kFloor = 1e-14;
+
+// Symmetric positive definite solves with Jacobi scaling: the information
+// of the bias random walk is ~1e15 while that of a swing foot is ~1, so the
+// unscaled matrices are too badly conditioned for a plain factorisation.
+Eigen::MatrixXd spdSolve(const Eigen::MatrixXd& A, const Eigen::MatrixXd& B) {
+  const Eigen::VectorXd s = A.diagonal().cwiseAbs().cwiseMax(1e-300).cwiseSqrt().cwiseInverse();
+  const Eigen::MatrixXd As = s.asDiagonal() * A * s.asDiagonal();
+  return s.asDiagonal() * As.ldlt().solve(s.asDiagonal() * B);
+}
+
+Eigen::MatrixXd spdInverse(const Eigen::MatrixXd& A) {
+  return spdSolve(A, Eigen::MatrixXd::Identity(A.rows(), A.cols()));
+}
 
 }  // namespace
 
@@ -138,6 +154,8 @@ Eigen::MatrixXd InvariantSmoother::propagationCovariance(const Node& n, const st
   for (int i = 0; i < n_; ++i) q.segment<3>(idxD(i)).setConstant(foot_density[i]);
   q.segment<3>(idxBg()).setConstant(params_.estimate_biases ? nz.gyro_bias : 0.0);
   q.segment<3>(idxBa()).setConstant(params_.estimate_biases ? nz.acc_bias : 0.0);
+  for (int k = 0; k < D; ++k)
+    if (!(q[k] > 0.0)) q[k] = kFloor / std::max(dt, 1e-9);
   const Eigen::Matrix3d& R = n.nav.R;
   Eigen::MatrixXd Adj = Eigen::MatrixXd::Identity(D, D);
   Adj.block<3, 3>(kPhi, kPhi) = R;
@@ -149,9 +167,7 @@ Eigen::MatrixXd InvariantSmoother::propagationCovariance(const Node& n, const st
     Adj.block<3, 3>(idxD(i), kPhi) = skew(n.d[i]) * R;
     Adj.block<3, 3>(idxD(i), idxD(i)) = R;
   }
-  Eigen::MatrixXd S = Adj * q.asDiagonal() * Adj.transpose() * dt;
-  S.diagonal().array() += kFloor;
-  return S;
+  return Adj * q.asDiagonal() * Adj.transpose() * dt;
 }
 
 Eigen::Vector3d InvariantSmoother::footVelocity(const std::deque<Node>& nodes, int i, int foot) const {
@@ -235,7 +251,8 @@ double InvariantSmoother::evaluate(const std::deque<Node>& nodes, const Structur
   for (int i = 0; i + 1 < S; ++i) {
     const Node pred = propagate(nodes[i]);
     const Eigen::VectorXd r = boxminus(nodes[i + 1], pred);
-    const Eigen::MatrixXd W = propagationCovariance(nodes[i], st.density[i]).inverse();
+    Eigen::MatrixXd W = spdInverse(propagationCovariance(nodes[i], st.density[i]));
+    W = 0.5 * (W + W.transpose());
     const Eigen::VectorXd Wr = W * r;
     cost += r.dot(Wr);
     if (lin) {
@@ -305,7 +322,7 @@ void InvariantSmoother::optimize() {
   last_iterations_ = 0;
   for (int it = 0; it < params_.max_iterations; ++it) {
     ++last_iterations_;
-    const Eigen::VectorXd delta = -H.ldlt().solve(g);  // eq. (35)
+    const Eigen::VectorXd delta = -spdSolve(H, g);  // eq. (35)
     double alpha = 1.0;
     std::deque<Node> trial;
     double trial_cost = 0.0;
@@ -359,13 +376,15 @@ void InvariantSmoother::marginalizeOldest() {
     }
   }
   const Eigen::MatrixXd H00 = H.block(0, 0, D, D), H01 = H.block(0, D, D, D), H11 = H.block(D, D, D, D);
-  const Eigen::LDLT<Eigen::MatrixXd> ldlt(H00);
-  Eigen::MatrixXd Hm = H11 - H01.transpose() * ldlt.solve(H01);
+  Eigen::MatrixXd B(D, D + 1);
+  B << H01, g.segment(0, D);
+  const Eigen::MatrixXd X = spdSolve(H00, B);
+  Eigen::MatrixXd Hm = H11 - H01.transpose() * X.leftCols(D);
   Hm = 0.5 * (Hm + Hm.transpose());
-  const Eigen::VectorXd gm = g.segment(D, D) - H01.transpose() * ldlt.solve(g.segment(0, D));
+  const Eigen::VectorXd gm = g.segment(D, D) - H01.transpose() * X.col(D);
   prior_.lin = nodes_[1];
   prior_.H = Hm;
-  prior_.r = Hm.ldlt().solve(gm);
+  prior_.r = spdSolve(Hm, gm);
   nodes_.pop_front();
 }
 

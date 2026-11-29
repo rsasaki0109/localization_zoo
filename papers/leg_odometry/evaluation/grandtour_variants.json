@@ -99,7 +99,26 @@
         "0.0025"
       ],
       "note": "Not in the paper: the choices of the benchmark's own IEKF code (base-frame kinematics without lever arm, Phi = I + A dt with Adj Q Adj^T dt noise, KAIST position terms, Euler mean, pre-correction rotation for new contacts, base frame = world at start, g = 9.80665, fixed dt). Reproduces that code's CYN-1 trajectory to 3e-8 m."
+    },
+    {
+      "name": "bloesch_benchmark_oc_projection",
+      "method": "bloesch",
+      "noise": "benchmark",
+      "args": [
+        "--oc-projection"
+      ],
+      "note": "Not in the paper: the Sec. IV-B constraint enforced by the projection of Huang et al. (IJRR 2010) instead of eqs. 71-79."
+    },
+    {
+      "name": "bloesch_hartley_table1_oc_projection",
+      "method": "bloesch",
+      "noise": "hartley_table1",
+      "args": [
+        "--oc-projection"
+      ],
+      "note": "Not in the paper: as above, with the noise set under which eqs. 71-79 diverge."
     }
   ],
-  "history": "The noise values were first used unconverted (the benchmark's 1e-4 gyro value as a density); InEKF then drifted in yaw on CYN-1 (ATE 9.2 m) and Bloesch scored 3.0 m. Reading the benchmark code showed its dt^2 discretisation, which gave the 'benchmark' conversion. The 'benchmark' and 'hartley_table1' sets were then declared together and run once on both sequences. The two ablations were added afterwards: 'bloesch_benchmark_no_oc' to repeat the paper's consistency argument, 'bloesch_hartley_table1_no_bias' while diagnosing the divergence of 'bloesch_hartley_table1' (first checked on the first 40000 rows of ARC-3). CYN-1 and ARC-3 are both development data; nothing was tuned on them. 2026-11-29 (later): the InEKF contact augmentation had an indexing bug (the new contact's y and z errors copied the position z error and an unrelated state instead of the position y and z errors). It inflated the contact covariances and caused the yaw drift reported before (CYN-1 5.645 m, ARC-3 1.940 m with the 'benchmark' noise; 28.13 / 14.21 m with 'hartley_table1'). It was found by matching the benchmark's IEKF step by step, fixed, covered by a unit test, and all variants were re-run. 'inekf_benchmark_authors_parity' was added then."
+  "history": "The noise values were first used unconverted (the benchmark's 1e-4 gyro value as a density); InEKF then drifted in yaw on CYN-1 (ATE 9.2 m) and Bloesch scored 3.0 m. Reading the benchmark code showed its dt^2 discretisation, which gave the 'benchmark' conversion. The 'benchmark' and 'hartley_table1' sets were then declared together and run once on both sequences. The two ablations were added afterwards: 'bloesch_benchmark_no_oc' to repeat the paper's consistency argument, 'bloesch_hartley_table1_no_bias' while diagnosing the divergence of 'bloesch_hartley_table1' (first checked on the first 40000 rows of ARC-3). CYN-1 and ARC-3 are both development data; nothing was tuned on them. 2026-11-29 (later): the InEKF contact augmentation had an indexing bug (the new contact's y and z errors copied the position z error and an unrelated state instead of the position y and z errors). It inflated the contact covariances and caused the yaw drift reported before (CYN-1 5.645 m, ARC-3 1.940 m with the 'benchmark' noise; 28.13 / 14.21 m with 'hartley_table1'). It was found by matching the benchmark's IEKF step by step, fixed, covered by a unit test, and all variants were re-run. 'inekf_benchmark_authors_parity' was added then.",
+  "oc_projection_protocol": "Declared 2026-11-29 before any full-sequence run of --oc-projection. Diagnosis (first 32000 rows of ARC-3, 'bloesch_hartley_table1'): f*_{k,1} of eq. 77 divides the change between two a priori positions by dt^2/2, so each update is amplified 1.6e5 times; it is 16-40 m/s^2 in normal operation, spikes to 1e3-1e4 before the divergence at row 31716, and the state explodes within 25 steps while P stays well conditioned. The fix under test evaluates F and H at the latest estimates and projects them onto the constraint F U_k = U_{k+1}, H U = 0 (Huang, Mourikis, Roumeliotis 2010), with U at the a priori estimates. Success criteria, fixed now: (1) 'bloesch_hartley_table1_oc_projection' finishes both sequences; (2) 'bloesch_benchmark_oc_projection' is within 10 % of 'bloesch_benchmark' ATE on both sequences. The default stays the paper's eqs. 71-79 whatever the outcome; promotion is the owner's decision."
 }

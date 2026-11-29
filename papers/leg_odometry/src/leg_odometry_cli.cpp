@@ -33,6 +33,8 @@ void usage() {
          "                            accelerometer of the first --init-samples rows, yaw 0)\n"
          "  --init-samples N          (default 1)\n"
          "  --no-oc                   Bloesch: plain EKF linearisation (no Sec. IV-B constraint)\n"
+         "  --oc-projection           Bloesch: enforce the constraint by Huang et al.'s projection\n"
+         "                            (not in the paper)\n"
          "  --no-bias                 do not estimate IMU biases\n"
          "  Not in the papers, default off (IIT DLS benchmark IEKF choices, for ablation):\n"
          "  --no-imu-lever-arm        foot vectors from the base origin, IMU axes\n"
@@ -64,7 +66,7 @@ std::vector<std::string> split(const std::string& line) {
 int main(int argc, char** argv) {
   std::string method, robot_path, sensor_path, out_path, stats_path, init = "gravity";
   int init_samples = 1;
-  bool oc = true, biases = true;
+  bool oc = true, biases = true, oc_projection = false;
   bool no_lever_arm = false, first_order = false, kaist_terms = false, euler_mean = false, stale_rot = false;
   LegOdometryNoise noise;
   LegOdometryPrior prior;
@@ -87,6 +89,7 @@ int main(int argc, char** argv) {
       else if (a == "--init") init = next();
       else if (a == "--init-samples") init_samples = std::stoi(next());
       else if (a == "--no-oc") oc = false;
+      else if (a == "--oc-projection") oc_projection = true;
       else if (a == "--no-bias") biases = false;
       else if (a == "--no-imu-lever-arm") no_lever_arm = true;
       else if (a == "--inekf-first-order") first_order = true;
@@ -198,6 +201,7 @@ int main(int argc, char** argv) {
       p.prior = prior;
       p.gravity = gravity;
       p.observability_constrained = oc;
+      p.oc_projection = oc_projection;
       p.estimate_biases = biases;
       bloesch = std::make_unique<BloeschEkf>(L, p);
       bloesch->initialize(x0, rows[0].feet);

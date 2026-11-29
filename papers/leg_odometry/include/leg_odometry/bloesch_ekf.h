@@ -22,6 +22,14 @@ struct BloeschEkfParams {
   // Section IV-B: evaluate F_k and H_k at the observability constrained
   // linearisation points (eqs. 71-79).  Off gives the plain EKF of III-D.
   bool observability_constrained = true;
+  // Not in the paper; default off.  Enforce the same constraint the way
+  // Huang, Mourikis and Roumeliotis do (IJRR 29(5), 2010, which the paper
+  // cites in Sec. IV-B): evaluate F_k and H_k at the latest estimates, then
+  // replace them by the closest matrices (Frobenius norm) that satisfy
+  // F_k U_k = U_{k+1} and H_k U_{k+1} = 0, with U the unobservable
+  // directions of eq. 66.  This avoids the 2/dt^2 amplification of the
+  // update in f*_{k,1} (eq. 77).  Overrides observability_constrained.
+  bool oc_projection = false;
   // "the estimation of the accelerometer and gyroscope biases can be enabled
   // or disabled at runtime" (Sec. IV-A).
   bool estimate_biases = true;
@@ -63,6 +71,10 @@ class BloeschEkf {
 
  private:
   void resetFoot(int i, const FootMeasurement& foot);
+  // Columns: translation x, y, z of the world frame; rotation about gravity
+  // (eq. 66), at the given state.
+  Eigen::MatrixXd unobservableBasis(const Eigen::Vector3d& r, const Eigen::Vector3d& v,
+                                    const Eigen::Matrix3d& R) const;
 
   int n_;
   BloeschEkfParams params_;
@@ -79,6 +91,8 @@ class BloeschEkf {
   Eigen::Matrix3d R_star_;
   std::vector<Eigen::Vector3d> p_star_;
   LinearizationPoint lin_;
+  // oc_projection: U at the a priori state of the last update.
+  Eigen::MatrixXd U_prior_;
 };
 
 // Gamma_n of eq. (28) for n = 0..3, closed form.

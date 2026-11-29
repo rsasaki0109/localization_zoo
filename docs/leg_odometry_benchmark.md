@@ -26,6 +26,8 @@ from source, that code gives 1.405668 m ATE on CYN-1, equal to Table I
 | `bloesch_hartley_table1` | diverged (non-finite from row 82214) | | | | | | |
 | `bloesch_hartley_table1_no_bias` | 2.038 | 0.0420 | 0.000592 | 0.149 | 0.002033 | 0.401 | 23.8 |
 | `inekf_benchmark_authors_parity` | 1.406 | 0.0431 | 0.000544 | 0.147 | 0.002041 | 0.491 | 27.3 |
+| `bloesch_benchmark_oc_projection` | 1.485 | 0.0585 | 0.000555 | 0.148 | 0.002050 | 0.635 | 41.8 |
+| `bloesch_hartley_table1_oc_projection` | 7.527 | 0.1344 | 0.004225 | 0.116 | 0.002075 | 0.689 | 42.2 |
 
 ## ARC-3
 
@@ -41,3 +43,5 @@ from source, that code gives 1.405668 m ATE on CYN-1, equal to Table I
 | `bloesch_hartley_table1` | diverged (non-finite from row 31716) | | | | | | |
 | `bloesch_hartley_table1_no_bias` | 1.349 | 0.0792 | 0.000580 | 0.285 | 0.002364 | 0.435 | 24.0 |
 | `inekf_benchmark_authors_parity` | 0.900 | 0.0688 | 0.000585 | 0.320 | 0.002356 | 0.781 | 27.5 |
+| `bloesch_benchmark_oc_projection` | 0.867 | 0.0874 | 0.000606 | 0.295 | 0.002376 | 1.048 | 48.2 |
+| `bloesch_hartley_table1_oc_projection` | 3.235 | 0.1763 | 0.003084 | 0.275 | 0.002406 | 1.293 | 45.6 |

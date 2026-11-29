@@ -72,6 +72,21 @@ void BloeschEkf::initialize(const NavState& state, const std::vector<FootMeasure
   initialized_ = true;
 }
 
+Eigen::MatrixXd BloeschEkf::unobservableBasis(const Eigen::Vector3d& r, const Eigen::Vector3d& v,
+                                              const Eigen::Matrix3d& R) const {
+  Eigen::MatrixXd U = Eigen::MatrixXd::Zero(dim(), 4);
+  const Eigen::Vector3d z = Eigen::Vector3d::UnitZ();
+  for (int d = 0; d < 3; ++d) {
+    U.block<3, 1>(kR, d) = Eigen::Vector3d::Unit(d);
+    for (int i = 0; i < n_; ++i) U.block<3, 1>(idxFoot(i), d) = Eigen::Vector3d::Unit(d);
+  }
+  U.block<3, 1>(kR, 3) = z.cross(r);
+  U.block<3, 1>(kV, 3) = z.cross(v);
+  U.block<3, 1>(kPhi, 3) = R.transpose() * z;
+  for (int i = 0; i < n_; ++i) U.block<3, 1>(idxFoot(i), 3) = z.cross(p_[i]);
+  return U;
+}
+
 void BloeschEkf::predict(const Eigen::Vector3d& gyro, const Eigen::Vector3d& acc, double dt) {
   if (!initialized_) throw std::logic_error("BloeschEkf::predict before initialize");
   if (!(dt > 0.0)) return;
@@ -90,7 +105,7 @@ void BloeschEkf::predict(const Eigen::Vector3d& gyro, const Eigen::Vector3d& acc
   // Linearisation quantities.
   Eigen::Matrix3d R_lin = R_post;
   Eigen::Vector3d f1 = f_hat, f2 = f_hat, w_lin = w_hat;
-  if (params_.observability_constrained && have_prior_) {
+  if (params_.observability_constrained && !params_.oc_projection && have_prior_) {
     // eqs. 75, 77-79: a priori states at k and k+1 and the IMU readings that
     // would join them exactly.
     R_lin = R_star_;
@@ -139,6 +154,17 @@ void BloeschEkf::predict(const Eigen::Vector3d& gyro, const Eigen::Vector3d& acc
   Q.block<3, 3>(idxBf(), idxBf()) = dt * Qbf * I3;
   Q.block<3, 3>(idxBw(), idxBw()) = dt * Qbw * I3;
 
+  if (params_.oc_projection) {
+    // Huang et al. 2010: F* = argmin |F* - F| s.t. F* U_k = U_{k+1}.
+    // U_k at the a priori estimate of step k, as Huang et al. do; the
+    // update in between must not move the basis.
+    const Eigen::MatrixXd Uk = U_prior_.rows() == dim() ? U_prior_ : unobservableBasis(x_.p, x_.v, R_post);
+    const Eigen::MatrixXd Uk1 = unobservableBasis(r_new, v_new, R_new);
+    const Eigen::Matrix4d G = (Uk.transpose() * Uk).inverse();
+    F -= (F * Uk - Uk1) * G * Uk.transpose();
+    U_prior_ = Uk1;
+  }
+
   P_ = F * P_ * F.transpose() + Q;  // eq. 45
   P_ = 0.5 * (P_ + P_.transpose());
 
@@ -180,7 +206,7 @@ void BloeschEkf::update(const std::vector<FootMeasurement>& feet) {
     if (touchdown || (!infinite_swing && !feet[i].contact)) p_star_[i] = p_[i];
     contact_[i] = feet[i].contact;
   }
-  const bool oc = params_.observability_constrained && have_prior_;
+  const bool oc = params_.observability_constrained && !params_.oc_projection && have_prior_;
   const Eigen::Matrix3d R_lin = oc ? R_star_ : x_.R;
   const Eigen::Vector3d r_lin = oc ? r_star_ : x_.p;
 
@@ -195,6 +221,8 @@ void BloeschEkf::update(const std::vector<FootMeasurement>& feet) {
   std::vector<int> used;
   for (int i = 0; i < n_; ++i)
     if (feet[i].contact || !infinite_swing) used.push_back(i);
+  // A touch-down reset moved a foothold: rebuild U at the a priori state.
+  if (params_.oc_projection) U_prior_ = unobservableBasis(x_.p, x_.v, x_.R);
   if (used.empty()) return;
   const int N = dim(), M = 3 * static_cast<int>(used.size());
   Eigen::MatrixXd H = Eigen::MatrixXd::Zero(M, N);
@@ -211,6 +239,10 @@ void BloeschEkf::update(const std::vector<FootMeasurement>& feet) {
     H.block<3, 3>(3 * m, idxFoot(i)) = C_lin;
     Rm.block<3, 3>(3 * m, 3 * m) =
         params_.noise.kinematics * Eigen::Matrix3d::Identity() + feet[i].encoder_covariance;  // eq. 25
+  }
+  if (params_.oc_projection) {
+    // Huang et al. 2010: H* = argmin |H* - H| s.t. H* U = 0.
+    H -= H * U_prior_ * (U_prior_.transpose() * U_prior_).inverse() * U_prior_.transpose();
   }
   const Eigen::MatrixXd S = H * P_ * H.transpose() + Rm;                    // eq. 49
   const Eigen::MatrixXd K = P_ * H.transpose() * S.ldlt().solve(Eigen::MatrixXd::Identity(M, M));  // eq. 50

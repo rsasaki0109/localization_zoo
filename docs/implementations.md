@@ -128,6 +128,31 @@ authors' code within 0.0002 deg per trial. All-trial RMSE in degrees:
 
 Full table: [`docs/attitude_benchmark.md`](attitude_benchmark.md).
 
+## Legged Robot Leg Odometry (GrandTour)
+
+[`leg_odometry`](../papers/leg_odometry/) fuses an IMU with joint encoders and
+foot contacts. It contains two filters written from the papers:
+- the observability-constrained EKF of Bloesch et al. (RSS 2012), with the
+  footholds in the state;
+- the right-invariant contact-aided InEKF of Hartley et al. (IJRR 2020).
+
+A small URDF reader provides the quadruped foot kinematics. The
+benchmark is the ANYmal GrandTour CSVs of the IIT DLS proprioceptive benchmark
+(arXiv:2605.11674), scored with that paper's evo protocol, ported and checked
+against evo. ATE in metres:
+
+| Estimator | CYN-1 (296 m) | ARC-3 (317 m) |
+|---|---:|---:|
+| IEKF / invariant smoother, paper Table I | 1.406 / 1.363 | - |
+| IEKF (authors' code re-run here) / invariant smoother (authors' trajectory) | 1.406 / 1.363 | 0.900 / 0.894 |
+| Bloesch EKF (benchmark noise) | 1.431 | 0.855 |
+| Bloesch EKF without the observability constraint | 9.989 | 5.194 |
+| Contact-aided InEKF (benchmark noise) | 1.422 | 0.860 |
+
+Full table, protocol caveats and negative results:
+[`docs/leg_odometry_benchmark.md`](leg_odometry_benchmark.md) and the
+[module README](../papers/leg_odometry/README.md).
+
 ## Place Recognition / Loop Closure
 
 | Paper | Venue | Key Idea | Reference |

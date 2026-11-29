@@ -1,0 +1,102 @@
+{
+  "description": "Re-run of the IIT DLS benchmark's IEKF (iekf/apps/main_iekf.cpp, Hartley InEKF as adapted by the KAIST invariant smoother code) on the distributed CSVs, scored with trajectory_metrics.py. 'head' is commit 6a4205e7; 'pre_fix' is 02e98b3^ (the parent of the commit that initialises the 3x3 covariance matrices), run twice. Inputs: sensor_data.csv and the authors' feet_kinematics.csv from the benchmark's Drive folder.",
+  "commands": [
+    "git -C state_estimation_benchmark checkout <commit>",
+    "cmake -S iekf -B iekf/build -DCMAKE_BUILD_TYPE=Release && cmake --build iekf/build",
+    "iekf/build/main_iekf <dir with sensor_data.csv and feet_kinematics.csv>",
+    "TUM = fused_state.csv columns t_abs,px,py,pz,qx,qy,qz,qw (as convert_to_tum.py)"
+  ],
+  "host": "4-core Intel Xeon @ 2.10 GHz, g++ 13.3.0, Eigen 3.4, yaml-cpp 0.8",
+  "sequences": {
+    "CYN-1": {
+      "rerun_head": {
+        "ate_m": 1.405668,
+        "rpe_1m_m": 0.043121,
+        "rpe_1f_m": 0.000544,
+        "rpe_1m_rot_part": 0.568348,
+        "rpe_1f_rot_part": 0.002611,
+        "rpe_1m_deg_body_aligned": 0.490591,
+        "fused_state_sha256": "6de2593a0390a4807eb3fc968609eb17fb7c23e14de249cefad141733d28dc75"
+      },
+      "rerun_pre_fix_1": {
+        "ate_m": 1.405668,
+        "rpe_1m_m": 0.043121,
+        "rpe_1f_m": 0.000544,
+        "rpe_1m_rot_part": 0.568348,
+        "rpe_1f_rot_part": 0.002611,
+        "rpe_1m_deg_body_aligned": 0.490591,
+        "fused_state_sha256": "6de2593a0390a4807eb3fc968609eb17fb7c23e14de249cefad141733d28dc75"
+      },
+      "rerun_pre_fix_2": {
+        "ate_m": 1.405668,
+        "rpe_1m_m": 0.043121,
+        "rpe_1f_m": 0.000544,
+        "rpe_1m_rot_part": 0.568348,
+        "rpe_1f_rot_part": 0.002611,
+        "rpe_1m_deg_body_aligned": 0.490591,
+        "fused_state_sha256": "6de2593a0390a4807eb3fc968609eb17fb7c23e14de249cefad141733d28dc75"
+      },
+      "distributed_tum": {
+        "ate_m": 23.921438,
+        "rpe_1m_m": 0.63169,
+        "rpe_1f_m": 0.013484,
+        "rpe_1m_rot_part": 2.219992,
+        "rpe_1f_rot_part": 0.041097,
+        "rpe_1m_deg_body_aligned": 106.709787
+      },
+      "distributed_fused_state": {
+        "ate_m": 5.224914,
+        "rpe_1m_m": 1.137259,
+        "rpe_1f_m": 0.324548,
+        "rpe_1m_rot_part": 0.95881,
+        "rpe_1f_rot_part": 0.088616,
+        "rpe_1m_deg_body_aligned": 42.375536,
+        "sha256": "033cf4ba7534ea95b59b027a595f474327edb80b2063047e6ca90365c8b3c29c"
+      },
+      "paper_table1": {
+        "ate_m": 1.405668,
+        "rpe_1m_m": 0.043187,
+        "rpe_1f_m": 0.000544,
+        "rpe_1m_rot_part": 0.568987,
+        "rpe_1f_rot_part": 0.002611
+      }
+    },
+    "ARC-3": {
+      "rerun_head": {
+        "ate_m": 0.900464,
+        "rpe_1m_m": 0.068849,
+        "rpe_1f_m": 0.000585,
+        "rpe_1m_rot_part": 1.079738,
+        "rpe_1f_rot_part": 0.004174,
+        "rpe_1m_deg_body_aligned": 0.780534,
+        "fused_state_sha256": "f2424c35ded10a91e90c4f8b28f6d698236017bca4a98b479687966e04de89ad"
+      },
+      "rerun_pre_fix_1": {
+        "ate_m": 0.900464,
+        "rpe_1m_m": 0.068849,
+        "rpe_1f_m": 0.000585,
+        "rpe_1m_rot_part": 1.079738,
+        "rpe_1f_rot_part": 0.004174,
+        "rpe_1m_deg_body_aligned": 0.780534,
+        "fused_state_sha256": "f2424c35ded10a91e90c4f8b28f6d698236017bca4a98b479687966e04de89ad"
+      },
+      "rerun_pre_fix_2": {
+        "ate_m": 0.900464,
+        "rpe_1m_m": 0.068849,
+        "rpe_1f_m": 0.000585,
+        "rpe_1m_rot_part": 1.079738,
+        "rpe_1f_rot_part": 0.004174,
+        "rpe_1m_deg_body_aligned": 0.780534,
+        "fused_state_sha256": "f2424c35ded10a91e90c4f8b28f6d698236017bca4a98b479687966e04de89ad"
+      },
+      "distributed_tum": {
+        "ate_m": 0.900464,
+        "rpe_1m_m": 0.068849,
+        "rpe_1f_m": 0.000585,
+        "rpe_1m_rot_part": 1.079738,
+        "rpe_1f_rot_part": 0.004174,
+        "rpe_1m_deg_body_aligned": 0.780534
+      }
+    }
+  }
+}

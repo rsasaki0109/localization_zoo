@@ -1,0 +1,295 @@
+# Leg odometry: Bloesch EKF and contact-aided InEKF
+
+Kinematic-inertial odometry for quadruped robots: IMU plus joint encoders and
+foot contact flags, no camera or LiDAR. The robot model comes from a URDF, and
+contacts are point feet. This is the repository's first legged-robot family.
+Scope is quadrupeds only, because that is where public data with published
+numbers exists. It is evaluated on the ANYmal GrandTour
+CSVs of a published proprioceptive benchmark, with that benchmark's metric.
+
+## Papers
+
+- **Bloesch**: M. Bloesch, M. Hutter, M. A. Hoepflinger, S. Leutenegger,
+  C. Gehring, C. D. Remy, R. Siegwart, "State Estimation for Legged Robots -
+  Consistent Fusion of Leg Kinematics and IMU", RSS 2012. Written from the
+  paper; there is no author code. The implementation covers:
+  - a quaternion EKF with all N footholds in the state (eq. 8);
+  - prediction with the Gamma_n series and the discrete F_k and Q_k
+    (eqs. 28-45);
+  - the stacked kinematic measurement (eqs. 46-53);
+  - the observability-constrained linearisation of Sec. IV-B (eqs. 71-79).
+    The Jacobians use the a-priori states. The IMU readings f*_{k,1},
+    f*_{k,2} and omega*_k are the ones that join consecutive predictions
+    exactly. Each foothold is linearised at its first estimate after touch-down.
+- **InEKF**: R. Hartley, M. Ghaffari, R. M. Eustice, J. W. Grizzle,
+  "Contact-aided invariant extended Kalman filtering for robot state
+  estimation", IJRR 39(4), 2020 (arXiv:1904.09251). This is the
+  right-invariant filter on SE_{2+K}(3) with IMU biases ("imperfect InEKF",
+  Sec. 7). It is written from the paper:
+  - error dynamics: eq. 28;
+  - mean propagation with Gamma_0..2: eq. 50;
+  - Phi = expm(A dt) and Q_d = Phi Qbar Phi^T dt: eq. 61;
+  - forward-kinematic measurement: eqs. 16-20, with the update of eq. 29 in
+    Joseph form;
+  - contact augmentation and marginalisation: eqs. 30-32.
+
+  The authors' C++ code (`RossHartley/invariant-ekf`) was not used.
+
+`urdf_kinematics.h` is a small URDF reader with serial-chain forward kinematics
+and analytic Jacobians. It supports fixed, revolute, continuous and prismatic
+joints. On ANYmal D it matches the Pinocchio foot positions and Jacobians shipped
+with the benchmark to 5e-10, which is the precision of the CSV.
+
+### Choices the papers leave open
+
+- **Body frame.** Both filters work in the IMU frame. Foot positions are
+  `R_bi^T (p_foot_base - t_bi)` with the URDF IMU mounting, so the lever arm is
+  included. The benchmark's own filters use base-frame kinematics with
+  IMU-frame inertial data.
+- **Initial attitude.** Roll and pitch come from the first accelerometer
+  sample; yaw and position start at zero. This is `--init gravity`, the
+  default. `--init identity` starts the IMU frame at the identity rotation;
+  `--init base-identity` starts the base frame there, as the benchmark's IEKF
+  does.
+- **Swing feet in Bloesch.** Eq. 21 sets the foothold noise to "infinity (or
+  a very large value)" while the foot is in the air. The default takes that
+  limit literally: a swing foothold is left out of the update and is
+  re-initialised from the kinematics at touch-down. `--foot-swing V` uses a
+  finite variance instead and measures every foot every step, as written in
+  eq. 46. With a finite value, the touch-down change of the linearisation point
+  breaks the constraint M U = 0. The unit test below shows the information gain
+  this causes, which is why the infinite limit is the default.
+- **Noise units.** All noise values are continuous-time densities (Q dt per
+  step), as in Hartley eq. 61.
+
+## Benchmark: ANYmal GrandTour (IIT DLS benchmark CSVs)
+
+The benchmark is Y. Nisticò, J. C. V. Soares, J. Solà, C. Semini, "A
+Proprioceptive-Only Benchmark for Quadruped State Estimation", arXiv:2605.11674.
+It provides:
+- CSVs converted from the GrandTour dataset (Frey et al., arXiv:2602.18164):
+  400 Hz IMU, joint states and contacts, with an RTK/INS (CPT7) reference
+  trajectory;
+- one result table (Table I, sequence CYN-1, about 296 m);
+- the authors' output trajectories on Google Drive.
+
+`evaluation/grandtour_dataset.json` pins every file by SHA-256. It also pins the
+ANYmal URDF to a benchmark commit; the URDF carries an ANYbotics copyright and
+is fetched, not committed.
+
+**Metric.** `evaluation/trajectory_metrics.py` ports the evo commands that
+produced Table I:
+- ATE: SE(3)-aligned RMSE;
+- RPE over 1 m and over 1 frame (evo's `point_distance`, a difference of
+  distances);
+- `rot_part` over 1 m and over 1 frame.
+
+On the authors' MUSE, IEKF and IS trajectories it gives the same values as
+evo 1.38.2 to all printed digits. Two properties of this protocol matter for
+reading the table:
+- **The "RPE [°]" row of Table I is not in degrees.** The command passes
+  `--pose_relation angle_deg ... --pose_relation rot_part`, and the last flag
+  wins. The row is `rot_part = ||R_E - I||_F`, which has no unit.
+- **The rotational RPE depends on the estimator's output frame.** The
+  reference is the CPT7 frame. evo compares relative rotations without the
+  mounting between the two frames, and that mounting dominates the value:
+  - about 0.57 for every filter in Table I;
+  - about 0.15 for this repository's IMU-frame output.
+
+  The extra column "deg 1 m (body aligned)" is not part of the paper's
+  protocol. It removes one constant rotation, fitted to the same relative
+  rotations (Park & Martin), before taking the angle. It is the only
+  rotational column that can be compared across estimators.
+
+### Results
+
+The two primary variants use one noise set for both sequences. `benchmark` is
+the benchmark's own IEKF tuning for this robot, converted to densities:
+- that code discretises as `Adj dt Q dt Adj^T`, so its values were multiplied
+  by dt = 0.0025 s;
+- the encoder variance is unchanged.
+
+`hartley_table1` is the Cassie noise table of the InEKF paper. Variants,
+sources and the order in which they were added: `evaluation/grandtour_variants.json`.
+Stored results: [`experiments/results/leg_odometry_grandtour/`](../../experiments/results/leg_odometry_grandtour/).
+Full table: [`docs/leg_odometry_benchmark.md`](../../docs/leg_odometry_benchmark.md).
+
+CYN-1 (296 m), ATE [m] and translational RPE over 1 m [m]:
+
+| Estimator | ATE | RPE 1 m | deg 1 m (body aligned) |
+|---|---:|---:|---:|
+| IEKF, paper Table I | 1.406 | 0.0432 | - |
+| IS (invariant smoother), paper Table I | 1.363 | 0.0425 | - |
+| MUSE, paper Table I | 2.269 | 0.0722 | - |
+| IEKF, authors' code re-run here | 1.406 | 0.0431 | 0.491 |
+| IEKF, authors' distributed trajectory | 23.921 | 0.6317 | 106.7 |
+| IS, authors' distributed trajectory | 1.363 | 0.0425 | 0.498 |
+| MUSE, authors' distributed trajectory | 2.270 | 0.0722 | 0.413 |
+| **Bloesch** (`bloesch_benchmark`) | **1.431** | 0.0552 | 0.469 |
+| **InEKF** (`inekf_benchmark`) | **1.422** | 0.0562 | 0.461 |
+| InEKF with the benchmark code's choices (`inekf_benchmark_authors_parity`) | 1.406 | 0.0431 | 0.491 |
+| Bloesch without Sec. IV-B constraint | 9.989 | 0.2033 | 1.001 |
+| InEKF, Hartley Table 1 noise | 7.727 | 0.1392 | 0.678 |
+| Bloesch, Hartley Table 1 noise | diverged (row 82214) | | |
+| Bloesch, Hartley Table 1 noise, no bias estimation | 2.038 | 0.0420 | 0.401 |
+
+ARC-3 (317 m, no published numbers):
+
+| Estimator | ATE | RPE 1 m | deg 1 m (body aligned) |
+|---|---:|---:|---:|
+| IEKF, authors' code re-run here | 0.900 | 0.0688 | 0.781 |
+| IEKF, authors' distributed trajectory | 0.900 | 0.0688 | 0.781 |
+| IS, authors' distributed trajectory | 0.894 | 0.0703 | 0.792 |
+| MUSE, authors' distributed trajectory | 1.244 | 0.0846 | 0.427 |
+| **Bloesch** (`bloesch_benchmark`) | **0.855** | 0.0839 | 0.742 |
+| **InEKF** (`inekf_benchmark`) | **0.860** | 0.0845 | 0.724 |
+| InEKF with the benchmark code's choices (`inekf_benchmark_authors_parity`) | 0.900 | 0.0688 | 0.781 |
+| Bloesch without Sec. IV-B constraint | 5.194 | 0.2000 | 2.058 |
+| InEKF, Hartley Table 1 noise | 3.139 | 0.1933 | 1.324 |
+| Bloesch, Hartley Table 1 noise | diverged (row 31716) | | |
+| Bloesch, Hartley Table 1 noise, no bias estimation | 1.349 | 0.0792 | 0.435 |
+
+### What the numbers say
+
+- **Paper check.** The authors' distributed MUSE and IS trajectories reproduce
+  Table I: IS exactly, MUSE within 6e-5 m ATE. For the IEKF, the authors' code
+  was built and re-run here on the distributed CSVs
+  ([record](../../experiments/results/leg_odometry_grandtour/authors_iekf_rerun.json)):
+  - CYN-1: 1.405668 m ATE, equal to Table I to all six digits. The current
+    commit and the commit before the "covariance matrices left uninitialised"
+    fix give identical output (the latter run twice), so that fix does not
+    matter here.
+  - ARC-3: 0.900464 m, bit-identical to the distributed trajectory.
+  - The two CYN-1 IEKF files on the benchmark's Drive (2026-10-26) do not come
+    from this code: `tum/iekf_traj_tum.csv` scores 23.921 m and
+    `iekf/fused_state.csv` 5.225 m. Use the re-run, not those files.
+- **Both filters, written from the papers, are level with the best published
+  filters.**
+  - CYN-1: Bloesch 1.431 m and InEKF 1.422 m ATE, against 1.406 m (IEKF) and
+    1.363 m (IS).
+  - ARC-3: Bloesch 0.855 m and InEKF 0.860 m, against 0.894 m (IS) and
+    0.900 m (IEKF).
+  - Their translational RPE over 1 m is higher than IS on CYN-1 (0.055 and
+    0.056 vs 0.043 m) and about equal on ARC-3 (0.084 vs 0.070 m).
+- **The InEKF matches the benchmark's IEKF code exactly when given that code's
+  choices.** `inekf_benchmark_authors_parity` turns on, as opt-in flags that
+  are not in the paper:
+  - base-frame kinematics without the IMU lever arm;
+  - `Phi = I + A dt`, with the noise mapped without Phi;
+  - the KAIST position terms;
+  - Euler mean propagation;
+  - the pre-correction rotation for new contacts;
+  - the base frame aligned with the world at start;
+  - g = 9.80665 and a fixed dt of 2.5 ms.
+
+  With these, the trajectory stays within 2.6e-8 m of the re-run authors' code
+  over all of CYN-1, and the ATE is 1.405668 m (Table I). The paper-faithful
+  defaults give 1.422 m on CYN-1 and 0.860 m on ARC-3, against 1.406 m and
+  0.900 m for the benchmark's choices: about even.
+- **The observability constraint is what makes Bloesch work.**
+  - With the same noise, the plain EKF of Sec. III-D drifts in yaw: ATE rises
+    7x on CYN-1 (1.43 → 9.99 m) and 6x on ARC-3 (0.86 → 5.19 m).
+  - Translational RPE rises 3.7x on CYN-1 and 2.4x on ARC-3.
+  - This is the inconsistency the paper's Sec. IV-B predicts, now measured on
+    a real robot.
+- **A bug in the first version of the InEKF, now fixed.** The first published
+  results (2026-11-29) showed the InEKF drifting in yaw: CYN-1 5.645 m and
+  ARC-3 1.940 m, and 28.13 / 14.21 m with the Hartley Table 1 noise. The cause
+  was an indexing error in the contact augmentation of eq. (32): the new
+  contact's y and z errors copied the position z error and an unrelated state,
+  instead of the position y and z errors.
+  - The noise-free tests, the Theorem 2 test and an equivariance check did not
+    catch it, because their covariances stay tiny.
+  - It was found by matching the benchmark's IEKF step by step. The test
+    `ContactAugmentationCopiesPositionErrorPerAxis` now covers it.
+  - All variants were re-run after the fix; the Bloesch results did not change.
+- **The Hartley Table 1 noise is a poor fit for ANYmal.** The InEKF gives
+  7.73 m on CYN-1 and 3.14 m on ARC-3, with 2-3x the translational RPE of the
+  benchmark noise.
+- **Bloesch with the Hartley Table 1 noise diverges on both sequences.** With
+  the bias estimation disabled (Sec. IV-A allows this at runtime), it is stable:
+  2.04 m on CYN-1 and 1.35 m on ARC-3. The divergence comes from the
+  observability-constrained IMU readings of eqs. 77-78. They divide the
+  correction between two a-priori states by dt² / 2. A large update makes
+  f*_{k,1} large, and with a bias noise of 1e-6 the filter blows up.
+- **Runtime.** On one core of an Intel Xeon at 2.1 GHz: about 24 µs per
+  400 Hz step for Bloesch and 48 µs for InEKF, using dynamic-size Eigen
+  matrices. The paper reports 0.02 ms for its IEKF on unspecified hardware.
+
+Both sequences are development data: the variants were chosen without
+tuning on them, but the history in `grandtour_variants.json` says which
+runs were seen before which variant was added.
+
+## Usage
+
+```bash
+cmake -S papers/leg_odometry -B build/leg_odometry -DCMAKE_BUILD_TYPE=Release
+cmake --build build/leg_odometry -j"$(nproc)"
+./build/leg_odometry/test_leg_odometry
+
+E=papers/leg_odometry/evaluation
+python3 $E/grandtour_benchmark.py fetch  --data-dir /data/grandtour   # ~520 MB, SHA-256 verified
+python3 $E/grandtour_benchmark.py run    --data-dir /data/grandtour --binary build/leg_odometry/leg_odometry_cli
+python3 $E/grandtour_benchmark.py report --data-dir /data/grandtour --out-json results.json --out-md results.md
+python3 $E/grandtour_benchmark.py check  --results results.json
+```
+
+One run by hand:
+
+```bash
+./build/leg_odometry/leg_odometry_cli --method bloesch --robot /data/grandtour/anymal_d.cfg \
+  --sensor /data/grandtour/CYN-1/sensor_data.csv --out traj.tum \
+  --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5
+```
+
+**Input CSV.** The columns are:
+- `t`;
+- `imu_wx..imu_wz` and `imu_ax..imu_az` (IMU frame);
+- `joint_pos_<URDF joint>` for every actuated joint of each leg chain;
+- one contact column per leg (1 = contact).
+
+**Robot config** (text, one item per line):
+
+```
+urdf anymal.urdf
+base_link base
+imu_link imu_link
+leg LF LF_FOOT contact_LF
+...
+```
+
+Each `leg` is a URDF chain from the base link to the foot frame; it may contain
+any number of revolute or prismatic joints.
+
+## Tests (`test/test_leg_odometry.cpp`)
+
+The tests use `test/simulated_robot.h`, a synthetic robot with a turning,
+rolling and pitching base, stance feet fixed in the world, and the IMU and
+kinematic measurements that follow, for a quadruped trot.
+
+- **URDF:**
+  - parsing, the rpy convention, comments ignored;
+  - zero-configuration chain;
+  - Jacobian against finite differences for a 3-DoF leg and a 6-DoF chain;
+  - IMU-frame foot position and encoder covariance.
+- **Gamma_n** against the series of eq. 28.
+- **Noise-free tracking** for both filters on the trot. Over 20 s
+  (about 18 m), the position error stays below 5 cm and the attitude error
+  below 0.6°.
+- **InEKF contact augmentation and marginalisation** follow the stance pattern;
+  the augmentation copies the position error per axis (eq. 32).
+- **Hartley's Theorem 2:** an initial yaw and translation error is carried
+  unchanged.
+- **Bloesch Sec. IV-B:** along the unobservable yaw and translation directions
+  (eq. 66), the information u^T P^-1 u never increases with the constraint.
+  The plain EKF gains yaw information.
+- **Bloesch eq. 21:** footholds relocate after each step.
+
+## Scope and next steps
+
+- **Quadrupeds only.** Humanoids are out of scope until a public dataset with
+  published kinematic-inertial numbers exists; flat-foot (6-DoF) contacts are
+  not implemented.
+- **Slip handling beyond the contact noise is not implemented.** This includes
+  the benchmark's slip rejection and the invariant smoother of Yoon et al.
+  (T-RO 2024).

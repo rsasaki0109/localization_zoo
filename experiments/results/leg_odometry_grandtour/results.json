@@ -1,0 +1,237 @@
+{
+  "dataset": "https://github.com/iit-DLSLab/state_estimation_benchmark",
+  "benchmark_commit": "6a4205e702bf61d4da397a5b4e10e08baf1acff1",
+  "metric_note": "Trajectory metrics of the IIT DLS proprioceptive benchmark, without evo.",
+  "sequences": {
+    "CYN-1": {
+      "authors": {
+        "MUSE": {
+          "ate_m": 2.2695175742323173,
+          "rpe_1m_m": 0.07222182195068569,
+          "rpe_1f_m": 0.0006716899303446639,
+          "rpe_1m_rot_part": 0.5777697755064389,
+          "rpe_1f_rot_part": 0.002605276786712568,
+          "rpe_1m_deg": 25.49614001859358,
+          "rpe_1m_deg_body_aligned": 0.41251572248072405,
+          "path_length_m": 295.70721525939734
+        },
+        "IEKF": {
+          "ate_m": 23.92143776330699,
+          "rpe_1m_m": 0.6316898911204266,
+          "rpe_1f_m": 0.01348431161147349,
+          "rpe_1m_rot_part": 2.2199917659871717,
+          "rpe_1f_rot_part": 0.04109740680636354,
+          "rpe_1m_deg": 107.17464150785217,
+          "rpe_1m_deg_body_aligned": 106.70978733511218,
+          "path_length_m": 295.70721525939734
+        },
+        "IS": {
+          "ate_m": 1.3631141894749061,
+          "rpe_1m_m": 0.042461543630094606,
+          "rpe_1f_m": 0.001965485553060074,
+          "rpe_1m_rot_part": 0.5650264747251194,
+          "rpe_1f_rot_part": 0.002614157185226811,
+          "rpe_1m_deg": 25.24374112900049,
+          "rpe_1m_deg_body_aligned": 0.49835112424495026,
+          "path_length_m": 295.70721525939734
+        }
+      },
+      "variants": {
+        "inekf_benchmark": {
+          "ate_m": 1.4216053632545094,
+          "rpe_1m_m": 0.05618246757680144,
+          "rpe_1f_m": 0.0005480346808323196,
+          "rpe_1m_rot_part": 0.15002393929073135,
+          "rpe_1f_rot_part": 0.002043767532378413,
+          "rpe_1m_deg": 6.087202451360467,
+          "rpe_1m_deg_body_aligned": 0.46071667117264964,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 47.4684786,
+          "command": "leg_odometry_cli --method inekf --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5"
+        },
+        "bloesch_benchmark": {
+          "ate_m": 1.4314290165838974,
+          "rpe_1m_m": 0.05524834622109916,
+          "rpe_1f_m": 0.00054907806618507,
+          "rpe_1m_rot_part": 0.14710948545895314,
+          "rpe_1f_rot_part": 0.002045085526707417,
+          "rpe_1m_deg": 5.968738355952267,
+          "rpe_1m_deg_body_aligned": 0.46853501697275524,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 24.0589615,
+          "command": "leg_odometry_cli --method bloesch --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5"
+        },
+        "bloesch_benchmark_no_oc": {
+          "ate_m": 9.98875076128488,
+          "rpe_1m_m": 0.20326417623279083,
+          "rpe_1f_m": 0.004511247780299283,
+          "rpe_1m_rot_part": 0.1413250973794846,
+          "rpe_1f_rot_part": 0.002078725332276867,
+          "rpe_1m_deg": 5.733495770597786,
+          "rpe_1m_deg_body_aligned": 1.0008052817671707,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 24.9830194,
+          "command": "leg_odometry_cli --method bloesch --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --no-oc"
+        },
+        "inekf_hartley_table1": {
+          "ate_m": 7.727446466008891,
+          "rpe_1m_m": 0.13918460200326144,
+          "rpe_1f_m": 0.004070225658772858,
+          "rpe_1m_rot_part": 0.11902236803748309,
+          "rpe_1f_rot_part": 0.00207220217311574,
+          "rpe_1m_deg": 4.826262742288132,
+          "rpe_1m_deg_body_aligned": 0.677607841024958,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 48.101581,
+          "command": "leg_odometry_cli --method inekf --gyro 4e-6 --acc 1.6e-3 --foot-contact 2.5e-3 --gyro-bias 1e-6 --acc-bias 1e-6 --encoder 3.0462e-4"
+        },
+        "bloesch_hartley_table1": {
+          "diverged": true,
+          "first_nonfinite_row": 82214,
+          "rows": 208084,
+          "us_per_step": 22.1154274,
+          "command": "leg_odometry_cli --method bloesch --gyro 4e-6 --acc 1.6e-3 --foot-contact 2.5e-3 --gyro-bias 1e-6 --acc-bias 1e-6 --encoder 3.0462e-4"
+        },
+        "bloesch_hartley_table1_no_bias": {
+          "ate_m": 2.0384701022748346,
+          "rpe_1m_m": 0.04199731584839742,
+          "rpe_1f_m": 0.0005918064001202134,
+          "rpe_1m_rot_part": 0.14878965406127373,
+          "rpe_1f_rot_part": 0.0020326288197552683,
+          "rpe_1m_deg": 6.036451731256886,
+          "rpe_1m_deg_body_aligned": 0.4014320842917099,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 23.8258867,
+          "command": "leg_odometry_cli --method bloesch --gyro 4e-6 --acc 1.6e-3 --foot-contact 2.5e-3 --gyro-bias 1e-6 --acc-bias 1e-6 --encoder 3.0462e-4 --no-bias"
+        },
+        "inekf_benchmark_authors_parity": {
+          "ate_m": 1.4056684551642145,
+          "rpe_1m_m": 0.04312063497817687,
+          "rpe_1f_m": 0.0005443404813707674,
+          "rpe_1m_rot_part": 0.1465993465994772,
+          "rpe_1f_rot_part": 0.002040577829894391,
+          "rpe_1m_deg": 5.948110954501097,
+          "rpe_1m_deg_body_aligned": 0.4905912978421399,
+          "path_length_m": 295.70721525939734,
+          "us_per_step": 27.2999011,
+          "command": "leg_odometry_cli --method inekf --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --no-imu-lever-arm --inekf-first-order --inekf-kaist-terms --inekf-euler-mean --inekf-stale-contact-rotation --init base-identity --gravity 9.80665 --fixed-dt 0.0025"
+        }
+      }
+    },
+    "ARC-3": {
+      "authors": {
+        "MUSE": {
+          "ate_m": 1.2437317812862883,
+          "rpe_1m_m": 0.0845576675448034,
+          "rpe_1f_m": 0.0006177334569530647,
+          "rpe_1m_rot_part": 1.1528684419277426,
+          "rpe_1f_rot_part": 0.004189532980006417,
+          "rpe_1m_deg": 56.47009928709567,
+          "rpe_1m_deg_body_aligned": 0.4268410218824452,
+          "path_length_m": 319.573236483277
+        },
+        "IEKF": {
+          "ate_m": 0.9004643370232909,
+          "rpe_1m_m": 0.06884885131133169,
+          "rpe_1f_m": 0.0005851672229485178,
+          "rpe_1m_rot_part": 1.0797376639498582,
+          "rpe_1f_rot_part": 0.004174086388240001,
+          "rpe_1m_deg": 53.20921193896562,
+          "rpe_1m_deg_body_aligned": 0.7805340356053416,
+          "path_length_m": 319.573236483277
+        },
+        "IS": {
+          "ate_m": 0.8942959557578776,
+          "rpe_1m_m": 0.07025538578259215,
+          "rpe_1f_m": 0.0007212611002148857,
+          "rpe_1m_rot_part": 1.102935242375779,
+          "rpe_1f_rot_part": 0.004226716973763358,
+          "rpe_1m_deg": 54.27609700769866,
+          "rpe_1m_deg_body_aligned": 0.791605673844335,
+          "path_length_m": 319.573236483277
+        }
+      },
+      "variants": {
+        "inekf_benchmark": {
+          "ate_m": 0.8597048743865033,
+          "rpe_1m_m": 0.08452248897239514,
+          "rpe_1f_m": 0.0005916334692696911,
+          "rpe_1m_rot_part": 0.2956319056472225,
+          "rpe_1f_rot_part": 0.002369621946942308,
+          "rpe_1m_deg": 12.16640540441264,
+          "rpe_1m_deg_body_aligned": 0.7239119932725032,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 47.9859497,
+          "command": "leg_odometry_cli --method inekf --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5"
+        },
+        "bloesch_benchmark": {
+          "ate_m": 0.8549951805620342,
+          "rpe_1m_m": 0.08388208961573726,
+          "rpe_1f_m": 0.0005915785565679865,
+          "rpe_1m_rot_part": 0.2992300541243055,
+          "rpe_1f_rot_part": 0.002370293034365244,
+          "rpe_1m_deg": 12.319743878819125,
+          "rpe_1m_deg_body_aligned": 0.7423852553622934,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 23.0255917,
+          "command": "leg_odometry_cli --method bloesch --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5"
+        },
+        "bloesch_benchmark_no_oc": {
+          "ate_m": 5.193561873179438,
+          "rpe_1m_m": 0.20003642612223052,
+          "rpe_1f_m": 0.005984392216326736,
+          "rpe_1m_rot_part": 0.28496353275169894,
+          "rpe_1f_rot_part": 0.0024764980869828278,
+          "rpe_1m_deg": 11.702750730869376,
+          "rpe_1m_deg_body_aligned": 2.057955344152072,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 23.6105802,
+          "command": "leg_odometry_cli --method bloesch --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --no-oc"
+        },
+        "inekf_hartley_table1": {
+          "ate_m": 3.1393008634231516,
+          "rpe_1m_m": 0.19328122375734402,
+          "rpe_1f_m": 0.0029745670231327392,
+          "rpe_1m_rot_part": 0.2755940085694966,
+          "rpe_1f_rot_part": 0.0024031125847981017,
+          "rpe_1m_deg": 11.29879104314382,
+          "rpe_1m_deg_body_aligned": 1.3239472607110923,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 47.9549273,
+          "command": "leg_odometry_cli --method inekf --gyro 4e-6 --acc 1.6e-3 --foot-contact 2.5e-3 --gyro-bias 1e-6 --acc-bias 1e-6 --encoder 3.0462e-4"
+        },
+        "bloesch_hartley_table1": {
+          "diverged": true,
+          "first_nonfinite_row": 31716,
+          "rows": 291487,
+          "us_per_step": 21.0737421,
+          "command": "leg_odometry_cli --method bloesch --gyro 4e-6 --acc 1.6e-3 --foot-contact 2.5e-3 --gyro-bias 1e-6 --acc-bias 1e-6 --encoder 3.0462e-4"
+        },
+        "bloesch_hartley_table1_no_bias": {
+          "ate_m": 1.348685839394822,
+          "rpe_1m_m": 0.07924117651128841,
+          "rpe_1f_m": 0.0005799228098414425,
+          "rpe_1m_rot_part": 0.2846844402587285,
+          "rpe_1f_rot_part": 0.0023635471880539085,
+          "rpe_1m_deg": 11.673209032136784,
+          "rpe_1m_deg_body_aligned": 0.4350619255643402,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 24.041615,
+          "command": "leg_odometry_cli --method bloesch --gyro 4e-6 --acc 1.6e-3 --foot-contact 2.5e-3 --gyro-bias 1e-6 --acc-bias 1e-6 --encoder 3.0462e-4 --no-bias"
+        },
+        "inekf_benchmark_authors_parity": {
+          "ate_m": 0.9004643353906916,
+          "rpe_1m_m": 0.06884885129442166,
+          "rpe_1f_m": 0.0005851672240162771,
+          "rpe_1m_rot_part": 0.3203271440542314,
+          "rpe_1f_rot_part": 0.0023558000226313247,
+          "rpe_1m_deg": 13.241805937960986,
+          "rpe_1m_deg_body_aligned": 0.7805340351581779,
+          "path_length_m": 319.573236483277,
+          "us_per_step": 27.5161076,
+          "command": "leg_odometry_cli --method inekf --gyro 2.5e-7 --acc 2.5e-4 --foot-contact 2.5e-7 --gyro-bias 2.5e-13 --acc-bias 2.5e-13 --encoder 1e-5 --no-imu-lever-arm --inekf-first-order --inekf-kaist-terms --inekf-euler-mean --inekf-stale-contact-rotation --init base-identity --gravity 9.80665 --fixed-dt 0.0025"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "description": "CSV inputs of the IIT DLS proprioceptive state estimation benchmark (Nistico et al., arXiv:2605.11674), converted by its authors from the ANYmal GrandTour dataset (Frey et al., arXiv:2602.18164). Downloaded from the benchmark's Google Drive folder; the URDF is pinned to a commit of the benchmark repository (BSD-3-Clause; the URDF itself carries an ANYbotics copyright, so it is fetched, not committed).",
+  "drive_folder": "https://drive.google.com/drive/folders/13FPdESYe10gAHfvmjsgJCjq7s2pjQzI-",
+  "drive_download": "https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t",
+  "benchmark_repository": "https://github.com/iit-DLSLab/state_estimation_benchmark",
+  "benchmark_commit": "6a4205e702bf61d4da397a5b4e10e08baf1acff1",
+  "urdf": {
+    "path": "anymal.urdf",
+    "url": "https://raw.githubusercontent.com/iit-DLSLab/state_estimation_benchmark/6a4205e702bf61d4da397a5b4e10e08baf1acff1/models/anymalD/anymal.urdf",
+    "sha256": "d9f393ca51c1ee8e408ec2112d762f0a03042c9ccafddbc8974a429d71a9cf54"
+  },
+  "sequences": {
+    "CYN-1": {
+      "recording": "2024-11-04-12-55-59 (GrandTour mission 14, Grindelwald canyon); the sequence of the paper's Table I",
+      "files": {
+        "sensor_data.csv": {"id": "1pqvnM_qlEhyBRBldy2zsiwNyXtPN2tn-", "size": 126418765, "sha256": "17f302164b3ca5aec03e8ad393c40f10b9dd639246940749abdd9758f98d2b9f"},
+        "groundtruth_traj_tum.csv": {"id": "1dqxflXdNwm44bgRATWQ1zJ-TtdanXumI", "size": 11490898, "sha256": "b4fce05c8e5b3def2726a702296cce3111796eade205d133e0f30a68a2d6a6f8"},
+        "muse_traj_tum.csv": {"id": "1zLvtO72ZTnmnzFtCRlfBGm59C7iE-XSN", "size": 23024854, "sha256": "875ecef6a2a1ad4846383b54740ea78f797db430a4a215f0a1b65a332b419bc2"},
+        "iekf_traj_tum.csv": {"id": "1euQf0TOOCxWH9eiocYrnXUKSmzn95BR4", "size": 22789280, "sha256": "d3b92d9b312fa9a5e42a33c91711aa148b6b7ade66b98639c21e6346dea4f49a"},
+        "is_traj_tum.csv": {"id": "1kHl0nr6g3_25kRwXe55_9GXr20J-_OEi", "size": 23023324, "sha256": "6121d01495f1aab6d6d23327d5695a744dff6aeedd727cd6507f753b1a375a66"}
+      }
+    },
+    "ARC-3": {
+      "recording": "2024-11-18-13-48-19; second sequence distributed with the benchmark, no published numbers",
+      "files": {
+        "sensor_data.csv": {"id": "1Zh8R9d_Ci8C8IrC-ndjDMVidGunJ72U4", "size": 181577860, "sha256": "4ae721507038c713aae57d5d657a69c5c7f61a6ad9b5413babb6195ea18ec319"},
+        "groundtruth_traj_tum.csv": {"id": "1wGE4LYgdZRprr7jXGNdLbt5Ez7b2sLgs", "size": 15769878, "sha256": "ca1115577bed7bff62f9060e14a9e0555261693e3b78321614fae928ff3b6d98"},
+        "muse_traj_tum.csv": {"id": "1BfPOq0Fy9GHGhr4mb6IHiYCs9oFmNPN_", "size": 31795750, "sha256": "2466e59ece5051ff673c48e259dc238e552fbe38d3250a41ff386f1039eb91ec"},
+        "iekf_traj_tum.csv": {"id": "17Mwj-kwGQk8fYN8RI9rhOny9UaUmHSGz", "size": 31584938, "sha256": "8e0a91c41a23c15f63d05f849a7e7e85b41ae5cc751f87e58b92bb3bd64234af"},
+        "is_traj_tum.csv": {"id": "1tU4r_SoLNEI1dLxRsGhLIoosP_w7ac18", "size": 31584237, "sha256": "b93b48bda3034c6e14437f8d8bc0cf02a46a5ef8a5b4736d5064875fb94f5230"}
+      }
+    }
+  },
+  "published": {
+    "source": "Nistico et al., arXiv:2605.11674 v1, Table I (CYN-1 only; ~296 m)",
+    "CYN-1": {
+      "MUSE": {"ate_m": 2.269461, "rpe_1m_m": 0.072223, "rpe_1f_m": 0.000670, "rpe_1m_rot_part": 0.578469, "rpe_1f_rot_part": 0.002605},
+      "IEKF": {"ate_m": 1.405668, "rpe_1m_m": 0.043187, "rpe_1f_m": 0.000544, "rpe_1m_rot_part": 0.568987, "rpe_1f_rot_part": 0.002611},
+      "IS":   {"ate_m": 1.363114, "rpe_1m_m": 0.042526, "rpe_1f_m": 0.001965, "rpe_1m_rot_part": 0.565644, "rpe_1f_rot_part": 0.002614}
+    }
+  }
+}

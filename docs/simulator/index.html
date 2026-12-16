@@ -1,0 +1,946 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Odometry simulator · Localization Zoo</title>
+    <meta name="description" content="In-browser simulation of 2D LiDAR odometry (ICP) and stereo visual odometry on synthetic worlds.">
+    <style>
+      :root {
+        --bg: #ffffff; --fg: #1a1a1a; --muted: #6b6b6b; --line: #e4e4e4;
+        --soft: #f5f5f4; --accent: #0b6bcb;
+        --gt: #1a1a1a; --lidar: #0b6bcb; --vo: #d9480f; --ok: #2b8a3e; --bad: #c92a2a;
+        --wall: #444; --dark: rgba(20, 20, 60, 0.13);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #121212; --fg: #e8e8e8; --muted: #9a9a9a; --line: #2c2c2c;
+          --soft: #1c1c1c; --accent: #6cb2ff;
+          --gt: #e8e8e8; --lidar: #6cb2ff; --vo: #ff8a4c; --ok: #69db7c; --bad: #ff6b6b;
+          --wall: #bbb; --dark: rgba(120, 120, 255, 0.10);
+        }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--fg);
+        font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+      main { max-width: 1240px; margin: 0 auto; padding: 28px 16px 64px; }
+      a { color: var(--accent); text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      h1 { font-size: 1.8rem; margin: 6px 0 6px; letter-spacing: -0.02em; }
+      h2 { font-size: 1.1rem; margin: 36px 0 10px; }
+      h3 { font-size: 0.95rem; margin: 0 0 6px; }
+      p { margin: 0 0 10px; }
+      .lede { color: var(--muted); max-width: 820px; }
+      .note { font-size: 0.85rem; color: var(--muted); }
+      .layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px; margin-top: 16px; }
+      @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+      .panel { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: var(--bg); }
+      canvas { display: block; width: 100%; border-radius: 6px; background: var(--soft); }
+      #map { aspect-ratio: 4 / 3; touch-action: none; }
+      #cam { aspect-ratio: 16 / 9; background: #000; }
+      #err { aspect-ratio: 16 / 7; }
+      .side { display: flex; flex-direction: column; gap: 14px; }
+      .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0 0; }
+      button, select, input[type="number"] {
+        font: inherit; font-size: 0.88rem; color: var(--fg); background: var(--bg);
+        border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px;
+      }
+      button { cursor: pointer; }
+      button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+      .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 16px; }
+      .controls .panel { display: flex; flex-direction: column; gap: 7px; }
+      label.row { display: grid; grid-template-columns: 9.5em 1fr 3.8em; align-items: center; gap: 8px; font-size: 0.86rem; }
+      label.row > input, label.row > select { min-width: 0; width: 100%; }
+      label.row output { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
+      label.check { font-size: 0.86rem; display: flex; gap: 6px; align-items: center; }
+      table { width: 100%; border-collapse: collapse; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+      th, td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+      th:first-child, td:first-child { text-align: left; }
+      thead th { color: var(--muted); font-weight: 500; }
+      .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+      .meter { height: 8px; background: var(--soft); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+      .meter > div { height: 100%; background: var(--ok); width: 0; }
+      .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+      .scenario { font-size: 0.85rem; color: var(--muted); margin-top: 6px; min-height: 2.6em; }
+      kbd { font: 0.8rem ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+      ul { padding-left: 1.2em; }
+      li { margin: 3px 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a href="../">← Localization Zoo</a>
+      <h1>LiDAR &amp; visual odometry simulator</h1>
+      <p class="lede">
+        A robot drives through a synthetic 2D world with a 360° LiDAR and a forward stereo camera.
+        Two odometry pipelines run live in your browser: scan-matching ICP on the LiDAR and
+        feature-based stereo VO on the camera. Change the noise, the scene and the algorithm and
+        watch how each one drifts.
+      </p>
+      <p class="note">
+        Everything here is synthetic and simplified (planar motion, ideal descriptors). The errors
+        are for building intuition only and are not benchmark results; the KITTI numbers are on the
+        <a href="../#fixed-leaderboard">main page</a>.
+      </p>
+
+      <div class="layout">
+        <div class="panel">
+          <canvas id="map" aria-label="Top-down map with ground truth and estimated trajectories"></canvas>
+          <div class="bar">
+            <button id="play" class="primary" type="button">Pause</button>
+            <button id="step" type="button">Step</button>
+            <button id="reset" type="button">Reset</button>
+            <select id="env" aria-label="Scenario">
+              <option value="office">Office loop</option>
+              <option value="corridor">Long corridor</option>
+              <option value="parking">Parking garage (dark half)</option>
+            </select>
+            <label class="check"><input id="follow" type="checkbox"> Follow robot</label>
+            <label class="check"><input id="manual" type="checkbox"> Drive manually</label>
+          </div>
+          <div class="legend">
+            <span><span class="sw" style="background:var(--gt)"></span>Ground truth</span>
+            <span><span class="sw" style="background:var(--lidar)"></span>LiDAR odometry + current scan</span>
+            <span><span class="sw" style="background:var(--vo)"></span>Visual odometry + tracked landmarks</span>
+            <span><span class="sw" style="background:var(--dark)"></span>Unlit area</span>
+          </div>
+          <div id="scenario" class="scenario"></div>
+        </div>
+
+        <div class="side">
+          <div class="panel">
+            <h3>Left camera (features: <span style="color:var(--ok)">inlier</span> / <span style="color:var(--bad)">rejected</span>, lines = optical flow)</h3>
+            <canvas id="cam" aria-label="Simulated camera image with tracked features"></canvas>
+          </div>
+          <div class="panel">
+            <table>
+              <thead><tr><th>Estimator</th><th>ATE RMSE</th><th>Drift</th><th>Yaw err</th><th>ms/frame</th></tr></thead>
+              <tbody>
+                <tr><td><span class="sw" style="background:var(--lidar)"></span>LiDAR</td><td id="l-ate">–</td><td id="l-drift">–</td><td id="l-yaw">–</td><td id="l-ms">–</td></tr>
+                <tr><td><span class="sw" style="background:var(--vo)"></span>Stereo VO</td><td id="v-ate">–</td><td id="v-drift">–</td><td id="v-yaw">–</td><td id="v-ms">–</td></tr>
+              </tbody>
+            </table>
+            <p class="note" style="margin:8px 0 2px">Distance <span id="dist">0</span> m · frame <span id="frame">0</span> (10 Hz). Drift = final position error / distance.</p>
+            <div style="display:grid;grid-template-columns:11em 1fr 4.5em;gap:8px;align-items:center;font-size:0.82rem;margin-top:8px">
+              <span>LiDAR constraint λmin/λmax</span><div class="meter"><div id="l-meter"></div></div><span id="l-ratio" style="text-align:right">–</span>
+              <span>LiDAR correspondences</span><div class="meter"><div id="l-corr-m"></div></div><span id="l-corr" style="text-align:right">–</span>
+              <span>VO inliers / matches</span><div class="meter"><div id="v-meter"></div></div><span id="v-inl" style="text-align:right">–</span>
+              <span>VO frames lost</span><span></span><span id="v-lost" style="text-align:right">0</span>
+            </div>
+          </div>
+          <div class="panel">
+            <h3>Position error vs distance travelled</h3>
+            <canvas id="err" aria-label="Position error over distance for both estimators"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="panel">
+          <h3>Run</h3>
+          <label class="row">Speed (m/s)<input id="speed" type="range" min="0.5" max="4" step="0.1" value="1.5"><output></output></label>
+          <label class="row">Sim rate (×real time)<input id="rate" type="range" min="0.5" max="8" step="0.5" value="2"><output></output></label>
+          <label class="row">Random seed<input id="seed" type="number" min="1" max="99999" value="7"><output></output></label>
+          <p class="note">Manual driving: <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>. Seed, scenario and texture density restart the run.</p>
+        </div>
+        <div class="panel">
+          <h3>LiDAR odometry (ICP)</h3>
+          <label class="row">Beams<input id="beams" type="range" min="60" max="720" step="30" value="360"><output></output></label>
+          <label class="row">Range noise σ (m)<input id="rnoise" type="range" min="0" max="0.15" step="0.005" value="0.02"><output></output></label>
+          <label class="row">Max range (m)<input id="maxr" type="range" min="5" max="60" step="1" value="30"><output></output></label>
+          <label class="row">Target
+            <select id="target"><option value="map">Local map (scan-to-map)</option><option value="scan">Previous scan (scan-to-scan)</option></select><output></output></label>
+          <label class="row">Residual
+            <select id="metric"><option value="p2l">Point-to-line</option><option value="p2p">Point-to-point</option></select><output></output></label>
+          <label class="check"><input id="distort" type="checkbox" checked> Rolling sweep (motion distortion)</label>
+          <label class="check"><input id="deskew" type="checkbox" checked> Deskew with constant-velocity model</label>
+        </div>
+        <div class="panel">
+          <h3>Stereo visual odometry</h3>
+          <label class="row">Pixel noise σ (px)<input id="pnoise" type="range" min="0" max="4" step="0.1" value="0.7"><output></output></label>
+          <label class="row">Wrong matches<input id="outl" type="range" min="0" max="0.6" step="0.02" value="0.1"><output></output></label>
+          <label class="row">Texture (feat/m)<input id="density" type="range" min="0.2" max="4" step="0.1" value="1.5"><output></output></label>
+          <label class="row">Baseline (m)<input id="baseline" type="range" min="0.05" max="1" step="0.05" value="0.3"><output></output></label>
+          <label class="row">Max features<input id="maxfeat" type="range" min="20" max="400" step="10" value="150"><output></output></label>
+          <label class="check"><input id="ransac" type="checkbox" checked> RANSAC outlier rejection</label>
+        </div>
+      </div>
+
+      <h2>What is simulated</h2>
+      <ul>
+        <li><b>World.</b> Walls are line segments 3 m high. Visual landmarks are points on textured walls at random heights; their number per metre of wall is the texture slider. In the unlit area a landmark is only visible within 4 m (headlight).</li>
+        <li><b>Motion.</b> Planar, 10 Hz. The robot follows the loop with pure pursuit, its speed swinging ±35 % around the slider value over 15 s, or you drive it.</li>
+        <li><b>LiDAR.</b> Ray casting with Gaussian range noise. With the rolling sweep on, each beam is cast from the pose at its own time but reported in the end-of-sweep frame, as a spinning LiDAR driver does.</li>
+        <li><b>LiDAR odometry.</b> Voxel downsampling (0.3 m), constant-velocity prediction, optional deskewing with that prediction, then Gauss-Newton ICP on SE(2) with a Geman-McClure kernel, light Levenberg damping and 1 m correspondence gate, against either the previous scan or a voxel local map (0.2 m). Point-to-line normals come from PCA of map neighbours. The constraint ratio is the smallest over largest eigenvalue of the translational block of the ICP Hessian: near zero means the scan cannot fix the position along some direction (a corridor).</li>
+        <li><b>Camera.</b> Pinhole stereo pair, 640×360 px, 90° horizontal field of view, mounted 1.2 m high, global shutter. Each visible, unoccluded landmark is detected with Gaussian pixel noise and 10 % random dropout. A wrong match replaces the pixel with a random location. Matching between frames uses the landmark id (an ideal descriptor).</li>
+        <li><b>Visual odometry.</b> Previous-frame features are triangulated from stereo disparity. RANSAC draws pairs of matches, solves each pair for the planar motion by Gauss-Newton on the reprojection error into the current left image (starting from the previous motion), and counts inliers; Gauss-Newton then minimises the reprojection error of all inliers. Frame-to-frame only: no keyframes, no bundle adjustment, no loop closure. With RANSAC off, all matches go into the least squares.</li>
+      </ul>
+
+      <h2>Things to try</h2>
+      <ul>
+        <li><b>Long corridor:</b> the walls are smooth, so the LiDAR constraint ratio falls to zero and the LiDAR estimate slides along the corridor. The posters on the walls keep VO working.</li>
+        <li><b>Parking garage:</b> pillars give the LiDAR plenty of structure, but the right half is unlit and VO loses its features there.</li>
+        <li>Turn off <i>Deskew</i> at 3–4 m/s, or switch to <i>scan-to-scan</i> with <i>point-to-point</i>, and compare the drift.</li>
+        <li>Raise <i>Wrong matches</i> to 0.3 and turn RANSAC off. Shrink the stereo baseline to see depth noise grow with distance.</li>
+      </ul>
+      <p class="note">Source: <a href="https://github.com/rsasaki0109/localization_zoo/blob/main/docs/simulator/index.html">docs/simulator/index.html</a>, a single file with no dependencies.</p>
+    </main>
+
+    <script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------- math
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const compose = (a, b) => {
+  const c = Math.cos(a.t), s = Math.sin(a.t);
+  return { x: a.x + c * b.x - s * b.y, y: a.y + s * b.x + c * b.y, t: wrap(a.t + b.t) };
+};
+const inverse = (a) => {
+  const c = Math.cos(a.t), s = Math.sin(a.t);
+  return { x: -c * a.x - s * a.y, y: s * a.x - c * a.y, t: -a.t };
+};
+const between = (a, b) => compose(inverse(a), b);
+const scalePose = (d, s) => ({ x: d.x * s, y: d.y * s, t: d.t * s });
+const apply = (T, p) => {
+  const c = Math.cos(T.t), s = Math.sin(T.t);
+  return [T.x + c * p[0] - s * p[1], T.y + s * p[0] + c * p[1]];
+};
+
+function solve3(H, g) {
+  const a = H.slice(), b = g.slice();
+  for (let i = 0; i < 3; i++) {
+    let p = i;
+    for (let r = i + 1; r < 3; r++) if (Math.abs(a[r * 3 + i]) > Math.abs(a[p * 3 + i])) p = r;
+    if (Math.abs(a[p * 3 + i]) < 1e-12) return null;
+    if (p !== i) {
+      for (let k = 0; k < 3; k++) { const t = a[i * 3 + k]; a[i * 3 + k] = a[p * 3 + k]; a[p * 3 + k] = t; }
+      const t = b[i]; b[i] = b[p]; b[p] = t;
+    }
+    for (let r = i + 1; r < 3; r++) {
+      const f = a[r * 3 + i] / a[i * 3 + i];
+      for (let k = i; k < 3; k++) a[r * 3 + k] -= f * a[i * 3 + k];
+      b[r] -= f * b[i];
+    }
+  }
+  const x = [0, 0, 0];
+  for (let i = 2; i >= 0; i--) {
+    let s = b[i];
+    for (let k = i + 1; k < 3; k++) s -= a[i * 3 + k] * x[k];
+    x[i] = s / a[i * 3 + i];
+  }
+  return x;
+}
+function eig2(a, b, c) {
+  const m = (a + c) / 2, d = Math.sqrt(((a - c) / 2) ** 2 + b * b);
+  return [m - d, m + d];
+}
+function makeRng(seed) {
+  let a = seed >>> 0, spare = null;
+  const u = () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const n = () => {
+    if (spare !== null) { const s = spare; spare = null; return s; }
+    let x, y, r;
+    do { x = 2 * u() - 1; y = 2 * u() - 1; r = x * x + y * y; } while (r >= 1 || r === 0);
+    const m = Math.sqrt(-2 * Math.log(r) / r);
+    spare = y * m;
+    return x * m;
+  };
+  return { u, n };
+}
+const vkey = (ix, iy) => (ix + 50000) * 100000 + (iy + 50000);
+
+// ---------------------------------------------------------------- worlds
+function box(x0, y0, x1, y1, tex = true) {
+  return [[x0, y0, x1, y0, tex], [x1, y0, x1, y1, tex], [x1, y1, x0, y1, tex], [x0, y1, x0, y0, tex]];
+}
+const ENVS = {
+  office: {
+    text: 'A 40 × 30 m office floor with furniture. Both sensors have structure and texture everywhere: a baseline where both estimators should do well.',
+    build() {
+      const walls = [...box(0, 0, 40, 30), ...box(10, 10, 30, 20),
+        ...box(12, 0.6, 15, 2), ...box(24, 28, 27, 29.4), ...box(0.6, 13, 1.8, 17),
+        ...box(38.2, 8, 39.4, 11), ...box(17, 20, 18, 22), [20, 10, 20, 8, true], [30, 15, 32.5, 15, true]];
+      return { walls, waypoints: [[5, 5], [35, 5], [35, 25], [5, 25]], dark: [], bounds: [0, 0, 40, 30] };
+    },
+  },
+  corridor: {
+    text: 'Two 100 m corridors with smooth walls joined at the ends. The walls carry posters (visual texture) but no geometric features: the classic degenerate case for LiDAR scan matching.',
+    build() {
+      const walls = [...box(0, 0, 100, 8), ...box(3.5, 3.5, 96.5, 4.5)];
+      return { walls, waypoints: [[1.75, 1.75], [98.25, 1.75], [98.25, 6.25], [1.75, 6.25]], dark: [], bounds: [0, 0, 100, 8] };
+    },
+  },
+  parking: {
+    text: 'A 60 × 40 m garage with a grid of pillars. Plenty of geometry for the LiDAR, but the right half (x > 30 m) is unlit, so the camera only sees what is within 4 m of the headlight.',
+    build() {
+      const walls = [...box(0, 0, 60, 40)];
+      for (let px = 10; px <= 50; px += 10) for (let py = 10; py <= 30; py += 10) walls.push(...box(px - 0.4, py - 0.4, px + 0.4, py + 0.4));
+      return { walls, waypoints: [[6, 6], [54, 6], [54, 34], [6, 34]], dark: [[30, 0, 60, 40]], bounds: [0, 0, 60, 40] };
+    },
+  },
+};
+
+// ---------------------------------------------------------------- constants
+const DT = 0.1, LOOK = 2.0, PATH_STEP = 0.25;
+const CAM = { W: 640, H: 360, F: 320, CX: 320, CY: 180, HGT: 1.2, MAXD: 30, LIGHT: 4 };
+const WALL_H = 3.0, MAX_CORR = 1.0, SRC_VOXEL = 0.3, MAP_VOXEL = 0.2;
+
+// ---------------------------------------------------------------- params
+const P = {};
+const sliders = ['speed', 'rate', 'beams', 'rnoise', 'maxr', 'pnoise', 'outl', 'density', 'baseline', 'maxfeat'];
+function readParams() {
+  for (const id of sliders) {
+    const el = $(id); P[id] = parseFloat(el.value);
+    el.parentElement.querySelector('output').textContent = el.value;
+  }
+  P.seed = Math.max(1, parseInt($('seed').value, 10) || 1);
+  P.target = $('target').value; P.metric = $('metric').value;
+  P.distort = $('distort').checked; P.deskew = $('deskew').checked;
+  P.ransac = $('ransac').checked; P.manual = $('manual').checked; P.follow = $('follow').checked;
+  P.env = $('env').value;
+}
+
+// ---------------------------------------------------------------- geometry
+function raycast(walls, ox, oy, dx, dy, maxR) {
+  let best = maxR, hit = -1;
+  for (let i = 0; i < walls.length; i++) {
+    const w = walls[i], ex = w[2] - w[0], ey = w[3] - w[1];
+    const den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const qx = w[0] - ox, qy = w[1] - oy;
+    const t = (qx * ey - qy * ex) / den;
+    if (t <= 1e-6 || t >= best) continue;
+    const s = (qx * dy - qy * dx) / den;
+    if (s >= 0 && s <= 1) { best = t; hit = i; }
+  }
+  return [best, hit];
+}
+function occluded(walls, ox, oy, lx, ly) {
+  const dx = lx - ox, dy = ly - oy, len = Math.hypot(dx, dy);
+  const tmax = 1 - 0.03 / len;
+  for (let i = 0; i < walls.length; i++) {
+    const w = walls[i], ex = w[2] - w[0], ey = w[3] - w[1];
+    const den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const qx = w[0] - ox, qy = w[1] - oy;
+    const t = (qx * ey - qy * ex) / den;
+    if (t <= 1e-6 || t >= tmax) continue;
+    const s = (qx * dy - qy * dx) / den;
+    if (s >= 0 && s <= 1) return true;
+  }
+  return false;
+}
+function distToSeg(px, py, w) {
+  const ex = w[2] - w[0], ey = w[3] - w[1];
+  const t = Math.max(0, Math.min(1, ((px - w[0]) * ex + (py - w[1]) * ey) / (ex * ex + ey * ey)));
+  return Math.hypot(px - w[0] - t * ex, py - w[1] - t * ey);
+}
+const inDark = (x, y) => S.world.dark.some((d) => x >= d[0] && x <= d[2] && y >= d[1] && y <= d[3]);
+
+function voxelDown(pts, v, keepExtra) {
+  const m = new Map(), out = [];
+  for (const p of pts) {
+    const k = vkey(Math.floor(p[0] / v), Math.floor(p[1] / v));
+    if (!m.has(k)) { m.set(k, 1); out.push(keepExtra ? p : [p[0], p[1]]); }
+  }
+  return out;
+}
+
+class Grid {
+  constructor(pts, cell) {
+    this.c = cell; this.pts = pts; this.m = new Map();
+    for (let i = 0; i < pts.length; i++) {
+      const k = vkey(Math.floor(pts[i][0] / cell), Math.floor(pts[i][1] / cell));
+      let a = this.m.get(k); if (!a) { a = []; this.m.set(k, a); } a.push(i);
+    }
+  }
+  forNear(x, y, fn) {
+    const ix = Math.floor(x / this.c), iy = Math.floor(y / this.c);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const a = this.m.get(vkey(ix + dx, iy + dy));
+      if (a) for (const j of a) fn(j);
+    }
+  }
+  nearest(x, y, maxd) {
+    let best = -1, bd = maxd * maxd;
+    this.forNear(x, y, (j) => {
+      const q = this.pts[j], d = (q[0] - x) ** 2 + (q[1] - y) ** 2;
+      if (d < bd) { bd = d; best = j; }
+    });
+    return best;
+  }
+}
+
+// ---------------------------------------------------------------- state
+let S = null;
+function densify(wps, step) {
+  const pts = [];
+  for (let i = 0; i < wps.length; i++) {
+    const a = wps[i], b = wps[(i + 1) % wps.length];
+    const k = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step);
+    for (let j = 0; j < k; j++) pts.push([a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k]);
+  }
+  return pts;
+}
+
+function reset() {
+  readParams();
+  const env = ENVS[P.env];
+  const world = env.build();
+  const rngW = makeRng(P.seed * 7919 + 1);
+  const landmarks = [];
+  for (const w of world.walls) {
+    if (!w[4]) continue;
+    const L = Math.hypot(w[2] - w[0], w[3] - w[1]);
+    const n = Math.round(L * P.density);
+    for (let k = 0; k < n; k++) {
+      const s = rngW.u();
+      landmarks.push({ id: landmarks.length, x: w[0] + s * (w[2] - w[0]), y: w[1] + s * (w[3] - w[1]), h: 0.15 + 2.7 * rngW.u() });
+    }
+  }
+  const path = densify(world.waypoints, PATH_STEP);
+  const w0 = world.waypoints[0], w1 = world.waypoints[1];
+  const start = { x: w0[0], y: w0[1], t: Math.atan2(w1[1] - w0[1], w1[0] - w0[0]) };
+  $('scenario').textContent = env.text;
+  S = {
+    world, landmarks, path, pathIdx: 0, frame: 0, dist: 0,
+    gt: { ...start }, gtPrev: { ...start }, gtTraj: [[start.x, start.y]],
+    rngL: makeRng(P.seed * 104729 + 2), rngC: makeRng(P.seed * 1299709 + 3),
+    lo: { pose: { ...start }, delta: { x: 0, y: 0, t: 0 }, init: false, map: new Map(), mapPts: [],
+      prevWorld: null, scanWorld: [], traj: [[start.x, start.y]], ratio: NaN, corr: 0, srcN: 0, ms: 0 },
+    vo: { pose: { ...start }, prev: null, lastM: { x: 0, y: 0, t: 0 }, traj: [[start.x, start.y]],
+      matches: [], obs: null, nIn: 0, nM: 0, lost: 0, ms: 0 },
+    err: [], rays: [],
+  };
+  step();
+  draw();
+}
+
+// ---------------------------------------------------------------- ground truth motion
+const keys = {};
+function stepGT() {
+  const p = S.gt;
+  let v = P.speed, w = 0;
+  if (P.manual) {
+    const up = keys.ArrowUp || keys.w, dn = keys.ArrowDown || keys.s;
+    const lf = keys.ArrowLeft || keys.a, rt = keys.ArrowRight || keys.d;
+    v = up ? P.speed : dn ? -0.5 * P.speed : 0;
+    w = ((lf ? 1 : 0) - (rt ? 1 : 0)) * 1.0;
+  } else {
+    const n = S.path.length;
+    let best = S.pathIdx, bd = Infinity;
+    for (let k = 0; k < 60; k++) {
+      const i = (S.pathIdx + k) % n, q = S.path[i];
+      const d = (q[0] - p.x) ** 2 + (q[1] - p.y) ** 2;
+      if (d < bd) { bd = d; best = i; }
+    }
+    S.pathIdx = best;
+    v = P.speed * (1 + 0.35 * Math.sin(2 * Math.PI * S.frame * DT / 15));
+    const la = S.path[(best + Math.round(LOOK / PATH_STEP)) % n];
+    const ld = Math.max(0.5, Math.hypot(la[0] - p.x, la[1] - p.y));
+    const e = wrap(Math.atan2(la[1] - p.y, la[0] - p.x) - p.t);
+    w = Math.max(-1.5, Math.min(1.5, 2 * v * Math.sin(e) / ld));
+  }
+  const nt = p.t + w * DT;
+  const nx = p.x + v * DT * Math.cos(p.t + w * DT / 2), ny = p.y + v * DT * Math.sin(p.t + w * DT / 2);
+  const blocked = P.manual && S.world.walls.some((wl) => distToSeg(nx, ny, wl) < 0.35);
+  S.gtPrev = { ...p };
+  S.gt = blocked ? { x: p.x, y: p.y, t: wrap(nt) } : { x: nx, y: ny, t: wrap(nt) };
+  S.dist += Math.hypot(S.gt.x - p.x, S.gt.y - p.y);
+}
+
+// ---------------------------------------------------------------- LiDAR
+function lidarScan() {
+  const N = P.beams | 0, pts = [], rays = [];
+  const rel = between(S.gtPrev, S.gt);
+  for (let i = 0; i < N; i++) {
+    const s = (i + 1) / N;
+    const pose = P.distort ? compose(S.gtPrev, scalePose(rel, s)) : S.gt;
+    const a = -Math.PI + 2 * Math.PI * i / N, ang = pose.t + a;
+    const [r, hit] = raycast(S.world.walls, pose.x, pose.y, Math.cos(ang), Math.sin(ang), P.maxr);
+    if (hit < 0) continue;
+    const rn = r + P.rnoise * S.rngL.n();
+    pts.push([rn * Math.cos(a), rn * Math.sin(a), s]);
+    rays.push([pose.x + r * Math.cos(ang), pose.y + r * Math.sin(ang)]);
+  }
+  S.rays = rays;
+  return pts;
+}
+
+function normalAt(L, j) {
+  if (L.normals[j] !== undefined) return L.normals[j];
+  const q = L.target[j];
+  let n = 0, mx = 0, my = 0;
+  const nb = [];
+  L.grid.forNear(q[0], q[1], (k) => {
+    const p = L.target[k];
+    if ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 < 0.8 * 0.8) { nb.push(p); mx += p[0]; my += p[1]; n++; }
+  });
+  let res = null;
+  if (n >= 3) {
+    mx /= n; my /= n;
+    let a = 0, b = 0, c = 0;
+    for (const p of nb) { const dx = p[0] - mx, dy = p[1] - my; a += dx * dx; b += dx * dy; c += dy * dy; }
+    const [l0, l1] = eig2(a, b, c);
+    if (l1 > 0 && l0 / l1 < 0.15) {
+      let nx, ny;
+      if (Math.abs(b) > 1e-9) { nx = b; ny = l0 - a; } else if (a < c) { nx = 1; ny = 0; } else { nx = 0; ny = 1; }
+      const nn = Math.hypot(nx, ny); res = [nx / nn, ny / nn];
+    }
+  }
+  L.normals[j] = res;
+  return res;
+}
+
+function icp(L, src, init) {
+  const T = { ...init };
+  const KC = 0.3;
+  let H = null, corr = 0;
+  for (let it = 0; it < 30; it++) {
+    const c = Math.cos(T.t), s = Math.sin(T.t);
+    const Hm = [0, 0, 0, 0, 0, 0, 0, 0, 0], g = [0, 0, 0];
+    corr = 0;
+    const add = (J, r, w) => {
+      for (let a = 0; a < 3; a++) { g[a] += w * J[a] * r; for (let b = 0; b < 3; b++) Hm[a * 3 + b] += w * J[a] * J[b]; }
+    };
+    for (const p of src) {
+      const rx0 = c * p[0] - s * p[1], ry0 = s * p[0] + c * p[1];
+      const wx = T.x + rx0, wy = T.y + ry0;
+      const j = L.grid.nearest(wx, wy, MAX_CORR);
+      if (j < 0) continue;
+      const q = L.target[j];
+      const n = P.metric === 'p2l' ? normalAt(L, j) : null;
+      corr++;
+      if (n) {
+        const r = n[0] * (wx - q[0]) + n[1] * (wy - q[1]);
+        const w = 1 / (1 + (r / KC) ** 2) ** 2;
+        add([n[0], n[1], -n[0] * ry0 + n[1] * rx0], r, w);
+      } else {
+        const ex = wx - q[0], ey = wy - q[1];
+        const w = 1 / (1 + (ex * ex + ey * ey) / (KC * KC)) ** 2;
+        add([1, 0, -ry0], ex, w);
+        add([0, 1, rx0], ey, w);
+      }
+    }
+    H = Hm;
+    if (corr < 10) break;
+    // Levenberg-style damping: a direction the scan does not constrain stays
+    // at the constant-velocity prediction instead of jumping on noise.
+    const lt = 1e-3 * (Hm[0] + Hm[4]) + 1e-6;
+    Hm[0] += lt; Hm[4] += lt; Hm[8] += 1e-3 * Hm[8] + 1e-6;
+    const d = solve3(Hm, g);
+    if (!d) break;
+    T.x -= d[0]; T.y -= d[1]; T.t = wrap(T.t - d[2]);
+    if (Math.hypot(d[0], d[1]) < 1e-4 && Math.abs(d[2]) < 1e-5) break;
+  }
+  return { T, H, corr };
+}
+
+function lidarOdom(scan) {
+  const L = S.lo, t0 = performance.now();
+  let pts;
+  if (P.deskew && L.init) {
+    const inv = inverse(L.delta);
+    pts = scan.map((p) => apply(compose(inv, scalePose(L.delta, p[2])), p));
+  } else pts = scan.map((p) => [p[0], p[1]]);
+  if (!L.init) {
+    L.init = true;
+  } else {
+    const src = voxelDown(pts, SRC_VOXEL);
+    const pred = compose(L.pose, L.delta);
+    if (P.target === 'map') {
+      L.target = L.mapPts.filter((q) => (q[0] - pred.x) ** 2 + (q[1] - pred.y) ** 2 < (P.maxr + 5) ** 2);
+    } else L.target = L.prevWorld;
+    L.grid = new Grid(L.target, MAX_CORR);
+    L.normals = [];
+    const res = icp(L, src, pred);
+    L.srcN = src.length; L.corr = res.corr;
+    let T = res.T;
+    if (res.corr < 10 || !res.H) { T = pred; L.ratio = 0; } else {
+      const [l0, l1] = eig2(res.H[0], res.H[1], res.H[4]);
+      L.ratio = l1 > 0 ? l0 / l1 : 0;
+    }
+    L.delta = between(L.pose, T);
+    L.pose = T;
+  }
+  const world = pts.map((p) => apply(L.pose, p));
+  L.scanWorld = world;
+  L.prevWorld = voxelDown(world, MAP_VOXEL / 2);
+  for (const q of world) {
+    const k = vkey(Math.floor(q[0] / MAP_VOXEL), Math.floor(q[1] / MAP_VOXEL));
+    if (!L.map.has(k)) { L.map.set(k, q); L.mapPts.push(q); }
+  }
+  L.traj.push([L.pose.x, L.pose.y]);
+  L.ms = 0.8 * L.ms + 0.2 * (performance.now() - t0);
+}
+
+// ---------------------------------------------------------------- camera
+function camObserve(pose) {
+  const c = Math.cos(pose.t), s = Math.sin(pose.t);
+  const camDark = inDark(pose.x, pose.y);
+  const cand = [];
+  for (const lm of S.landmarks) {
+    const dx = lm.x - pose.x, dy = lm.y - pose.y;
+    const fw = c * dx + s * dy, lf = -s * dx + c * dy;
+    if (fw < 0.5 || fw > CAM.MAXD) continue;
+    const Xc = -lf, Yc = -(lm.h - CAM.HGT);
+    const u = CAM.F * Xc / fw + CAM.CX, v = CAM.F * Yc / fw + CAM.CY;
+    const ur = CAM.F * (Xc - P.baseline) / fw + CAM.CX;
+    if (u < 0 || u >= CAM.W || v < 0 || v >= CAM.H || ur < 0) continue;
+    const dist = Math.hypot(dx, dy);
+    if ((inDark(lm.x, lm.y) || camDark) && dist > CAM.LIGHT) continue;
+    if (occluded(S.world.walls, pose.x, pose.y, lm.x, lm.y)) continue;
+    cand.push({ lm, u, v, d: u - ur });
+  }
+  const rng = S.rngC;
+  for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rng.u() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
+  const obs = new Map();
+  for (const o of cand) {
+    if (obs.size >= P.maxfeat) break;
+    if (rng.u() < 0.1) continue;
+    let u = o.u + P.pnoise * rng.n(), v = o.v + P.pnoise * rng.n();
+    const d = o.d + P.pnoise * Math.SQRT2 * rng.n();
+    let out = false;
+    if (rng.u() < P.outl) { u = rng.u() * CAM.W; v = rng.u() * CAM.H; out = true; }
+    obs.set(o.lm.id, { u, v, ur: u - d, out });
+  }
+  return obs;
+}
+
+function projectM(M, Pt) {
+  const c = Math.cos(M.t), s = Math.sin(M.t);
+  const fw = c * Pt[0] - s * Pt[1] + M.x, lf = s * Pt[0] + c * Pt[1] + M.y;
+  if (fw < 0.1) return null;
+  return [CAM.F * (-lf) / fw + CAM.CX, CAM.F * Pt[2] / fw + CAM.CY];
+}
+function tri(o) {
+  const d = o.u - o.ur;
+  if (d < 0.5) return null;
+  const Z = CAM.F * P.baseline / d;
+  return [Z, -(o.u - CAM.CX) * Z / CAM.F, (o.v - CAM.CY) * Z / CAM.F];
+}
+function gnRefine(M0, list, iters) {
+  const M = { ...M0 };
+  for (let it = 0; it < iters; it++) {
+    const H = [0, 0, 0, 0, 0, 0, 0, 0, 0], g = [0, 0, 0], eps = 1e-6;
+    for (const m of list) {
+      const p0 = projectM(M, m.P);
+      if (!p0) continue;
+      const J = [];
+      for (const k of ['x', 'y', 't']) {
+        const Md = { ...M }; Md[k] += eps;
+        const p1 = projectM(Md, m.P) || p0;
+        J.push([(p1[0] - p0[0]) / eps, (p1[1] - p0[1]) / eps]);
+      }
+      const r = [p0[0] - m.u, p0[1] - m.v];
+      for (let row = 0; row < 2; row++) for (let a = 0; a < 3; a++) {
+        g[a] += J[a][row] * r[row];
+        for (let b = 0; b < 3; b++) H[a * 3 + b] += J[a][row] * J[b][row];
+      }
+    }
+    for (let a = 0; a < 3; a++) H[a * 4] += 1e-6;
+    const d = solve3(H, g);
+    if (!d) break;
+    M.x -= d[0]; M.y -= d[1]; M.t = wrap(M.t - d[2]);
+    if (Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]) < 1e-7) break;
+  }
+  return M;
+}
+function reprojErr(M, m) {
+  const pr = projectM(M, m.P);
+  return pr ? Math.hypot(pr[0] - m.u, pr[1] - m.v) : Infinity;
+}
+
+function voStep(obs) {
+  const V = S.vo, t0 = performance.now();
+  V.obs = obs;
+  if (!V.prev) { V.prev = obs; V.traj.push([V.pose.x, V.pose.y]); return; }
+  const matches = [];
+  for (const [id, o] of obs) {
+    const p = V.prev.get(id);
+    if (!p) continue;
+    const Pp = tri(p);
+    if (!Pp) continue;
+    matches.push({ P: Pp, u: o.u, v: o.v, pu: p.u, pv: p.v, inl: false });
+  }
+  const thr = Math.max(3, 3 * P.pnoise);
+  let best = null, bestN = -1;
+  if (P.ransac) {
+    // Minimal sets of 2 matches (4 reprojection equations, 3 unknowns), each
+    // solved by Gauss-Newton from the motion prior, scored by inlier count.
+    const rng = S.rngC;
+    for (let it = 0; it < 120 && matches.length >= 2; it++) {
+      const a = matches[Math.floor(rng.u() * matches.length)], b = matches[Math.floor(rng.u() * matches.length)];
+      if (a === b || Math.abs(a.u - b.u) < 20) continue;
+      const M = gnRefine(V.lastM, [a, b], 6);
+      if (reprojErr(M, a) > thr || reprojErr(M, b) > thr) continue;
+      let n = 0;
+      for (const m of matches) if (reprojErr(M, m) < thr) n++;
+      if (n > bestN) { bestN = n; best = M; }
+    }
+    if (best) for (const m of matches) m.inl = reprojErr(best, m) < thr;
+  } else {
+    best = { ...V.lastM };
+    for (const m of matches) m.inl = true;
+  }
+  const inl = matches.filter((m) => m.inl);
+  let M;
+  if (!best || inl.length < 6) {
+    M = { ...V.lastM }; V.lost++;
+    for (const m of matches) m.inl = false;
+  } else {
+    M = gnRefine(best, inl, 10);
+  }
+  V.lastM = M;
+  V.pose = compose(V.pose, inverse(M));
+  V.matches = matches; V.nM = matches.length; V.nIn = matches.filter((m) => m.inl).length;
+  V.prev = obs;
+  V.traj.push([V.pose.x, V.pose.y]);
+  V.ms = 0.8 * V.ms + 0.2 * (performance.now() - t0);
+}
+
+// ---------------------------------------------------------------- loop
+function step() {
+  if (S.frame > 0) stepGT();
+  else S.gtPrev = { ...S.gt };
+  S.gtTraj.push([S.gt.x, S.gt.y]);
+  lidarOdom(lidarScan());
+  voStep(camObserve(S.gt));
+  const eL = Math.hypot(S.lo.pose.x - S.gt.x, S.lo.pose.y - S.gt.y);
+  const eV = Math.hypot(S.vo.pose.x - S.gt.x, S.vo.pose.y - S.gt.y);
+  S.err.push([S.dist, eL, eV]);
+  S.frame++;
+}
+
+// ---------------------------------------------------------------- drawing
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+function fitCanvas(cv) {
+  const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+  const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  return [w, h, dpr];
+}
+
+function drawMap() {
+  const cv = $('map'), ctx = cv.getContext('2d');
+  const [W, H, dpr] = fitCanvas(cv);
+  ctx.clearRect(0, 0, W, H);
+  const b = S.world.bounds, pad = 14 * dpr;
+  let sc, ox, oy;
+  if (P.follow) {
+    sc = 22 * dpr; ox = W / 2 - S.gt.x * sc; oy = H / 2 + S.gt.y * sc;
+  } else {
+    sc = Math.min((W - 2 * pad) / (b[2] - b[0]), (H - 2 * pad) / (b[3] - b[1]));
+    ox = (W - sc * (b[2] - b[0])) / 2 - b[0] * sc; oy = (H + sc * (b[3] - b[1])) / 2 + b[1] * sc;
+  }
+  const X = (x) => ox + x * sc, Y = (y) => oy - y * sc;
+  ctx.fillStyle = css('--dark');
+  for (const d of S.world.dark) ctx.fillRect(X(d[0]), Y(d[3]), (d[2] - d[0]) * sc, (d[3] - d[1]) * sc);
+  // LiDAR local map
+  ctx.fillStyle = css('--lidar'); ctx.globalAlpha = 0.18;
+  const ms = Math.max(1, 1.2 * dpr);
+  for (const q of S.lo.mapPts) ctx.fillRect(X(q[0]) - ms / 2, Y(q[1]) - ms / 2, ms, ms);
+  ctx.globalAlpha = 1;
+  // walls
+  ctx.strokeStyle = css('--wall'); ctx.lineWidth = 2 * dpr; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const w of S.world.walls) { ctx.moveTo(X(w[0]), Y(w[1])); ctx.lineTo(X(w[2]), Y(w[3])); }
+  ctx.stroke();
+  // landmarks
+  ctx.fillStyle = css('--muted'); ctx.globalAlpha = 0.45;
+  const ls = Math.max(1.5, 1.6 * dpr);
+  for (const lm of S.landmarks) ctx.fillRect(X(lm.x) - ls / 2, Y(lm.y) - ls / 2, ls, ls);
+  ctx.globalAlpha = 1;
+  // rays
+  ctx.strokeStyle = css('--lidar'); ctx.globalAlpha = 0.07; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i < S.rays.length; i += 3) { ctx.moveTo(X(S.gt.x), Y(S.gt.y)); ctx.lineTo(X(S.rays[i][0]), Y(S.rays[i][1])); }
+  ctx.stroke(); ctx.globalAlpha = 1;
+  // tracked landmarks (VO)
+  if (S.vo.obs) {
+    ctx.fillStyle = css('--vo');
+    const byId = S.landmarks;
+    for (const [id, o] of S.vo.obs) if (!o.out) { const lm = byId[id]; ctx.beginPath(); ctx.arc(X(lm.x), Y(lm.y), 2.4 * dpr, 0, 7); ctx.fill(); }
+  }
+  // trajectories
+  const line = (tr, color, wdt, dash) => {
+    ctx.strokeStyle = color; ctx.lineWidth = wdt * dpr; ctx.setLineDash(dash ? dash.map((d) => d * dpr) : []);
+    ctx.beginPath();
+    tr.forEach((p, i) => (i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))));
+    ctx.stroke(); ctx.setLineDash([]);
+  };
+  line(S.gtTraj, css('--gt'), 1.5, [5, 4]);
+  line(S.lo.traj, css('--lidar'), 2);
+  line(S.vo.traj, css('--vo'), 2);
+  // current scan placed with the LiDAR estimate
+  ctx.fillStyle = css('--lidar');
+  const ss = Math.max(2, 2.2 * dpr);
+  for (const q of S.lo.scanWorld) ctx.fillRect(X(q[0]) - ss / 2, Y(q[1]) - ss / 2, ss, ss);
+  // robots
+  const robot = (p, color, size) => {
+    const c = Math.cos(p.t), s = Math.sin(p.t), r = size * dpr;
+    ctx.fillStyle = color; ctx.beginPath();
+    ctx.moveTo(X(p.x) + c * r * 1.6, Y(p.y) - s * r * 1.6);
+    ctx.lineTo(X(p.x) - c * r + s * r, Y(p.y) + s * r + c * r);
+    ctx.lineTo(X(p.x) - c * r - s * r, Y(p.y) + s * r - c * r);
+    ctx.closePath(); ctx.fill();
+  };
+  // camera frustum
+  {
+    const p = S.gt, fov = Math.PI / 4, R = 6;
+    ctx.fillStyle = css('--vo'); ctx.globalAlpha = 0.08; ctx.beginPath();
+    ctx.moveTo(X(p.x), Y(p.y));
+    ctx.lineTo(X(p.x + R * Math.cos(p.t + fov)), Y(p.y + R * Math.sin(p.t + fov)));
+    ctx.lineTo(X(p.x + R * Math.cos(p.t - fov)), Y(p.y + R * Math.sin(p.t - fov)));
+    ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+  }
+  robot(S.lo.pose, css('--lidar'), 5);
+  robot(S.vo.pose, css('--vo'), 5);
+  robot(S.gt, css('--gt'), 6);
+  // scale bar
+  const m = P.follow ? 5 : (b[2] - b[0] > 50 ? 10 : 5);
+  ctx.fillStyle = css('--muted'); ctx.fillRect(12 * dpr, H - 14 * dpr, m * sc, 2 * dpr);
+  ctx.font = `${11 * dpr}px sans-serif`; ctx.fillText(`${m} m`, 12 * dpr, H - 20 * dpr);
+}
+
+function drawCam() {
+  const cv = $('cam'), ctx = cv.getContext('2d');
+  const [W, H] = fitCanvas(cv);
+  const k = W / CAM.W;
+  const p = S.gt, camDark = inDark(p.x, p.y);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  const sky = camDark ? '#0b0b10' : '#2e3440', floorTop = camDark ? '#111' : '#5c5f66', floorBot = camDark ? '#1a1a1a' : '#8a8d93';
+  g.addColorStop(0, sky); g.addColorStop(0.5, sky); g.addColorStop(0.5, floorTop); g.addColorStop(1, floorBot);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const colStep = 2;
+  for (let col = 0; col < CAM.W; col += colStep) {
+    const phi = Math.atan((CAM.CX - (col + colStep / 2)) / CAM.F);
+    const ang = p.t + phi;
+    const [d, hit] = raycast(S.world.walls, p.x, p.y, Math.cos(ang), Math.sin(ang), 80);
+    if (hit < 0) continue;
+    const z = d * Math.cos(phi);
+    const top = CAM.CY - CAM.F * (WALL_H - CAM.HGT) / z, bot = CAM.CY + CAM.F * CAM.HGT / z;
+    const w = S.world.walls[hit];
+    const side = Math.abs(w[2] - w[0]) > Math.abs(w[3] - w[1]) ? 1 : 0.82;
+    const hx = p.x + d * Math.cos(ang), hy = p.y + d * Math.sin(ang);
+    let lum = side * Math.max(0.25, 1 - d / 45);
+    if ((inDark(hx, hy) || camDark) && d > CAM.LIGHT) lum *= 0.12;
+    const base = w[4] ? [176, 164, 140] : [150, 150, 150];
+    ctx.fillStyle = `rgb(${base.map((v) => Math.round(v * lum)).join(',')})`;
+    ctx.fillRect(col * k, top * k, colStep * k + 0.6, (bot - top) * k);
+  }
+  const V = S.vo;
+  if (V.obs) {
+    const r = 2.2 * k;
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    for (const o of V.obs.values()) ctx.fillRect(o.u * k - r / 2, o.v * k - r / 2, r, r);
+    ctx.lineWidth = 1.2 * k;
+    for (const m of V.matches) {
+      const col = m.inl ? css('--ok') : css('--bad');
+      ctx.strokeStyle = col; ctx.fillStyle = col;
+      ctx.beginPath(); ctx.moveTo(m.pu * k, m.pv * k); ctx.lineTo(m.u * k, m.v * k); ctx.stroke();
+      ctx.beginPath(); ctx.arc(m.u * k, m.v * k, 2.6 * k, 0, 7); ctx.fill();
+    }
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.font = `${12 * k}px sans-serif`;
+  ctx.fillText(`${V.obs ? V.obs.size : 0} features · ${V.nM} tracked · ${V.nIn} inliers`, 8 * k, 18 * k);
+}
+
+function drawErr() {
+  const cv = $('err'), ctx = cv.getContext('2d');
+  const [W, H, dpr] = fitCanvas(cv);
+  ctx.clearRect(0, 0, W, H);
+  const L = 36 * dpr, B = 18 * dpr, T = 8 * dpr, R = 8 * dpr;
+  const e = S.err;
+  const xmax = Math.max(10, e.length ? e[e.length - 1][0] : 10);
+  let ymax = 0.5;
+  for (const r of e) ymax = Math.max(ymax, r[1], r[2]);
+  ymax *= 1.1;
+  const X = (x) => L + (W - L - R) * x / xmax, Y = (y) => H - B - (H - B - T) * y / ymax;
+  ctx.strokeStyle = css('--line'); ctx.fillStyle = css('--muted'); ctx.lineWidth = 1;
+  ctx.font = `${10 * dpr}px sans-serif`;
+  for (let i = 0; i <= 3; i++) {
+    const y = ymax * i / 3;
+    ctx.beginPath(); ctx.moveTo(L, Y(y)); ctx.lineTo(W - R, Y(y)); ctx.stroke();
+    ctx.fillText(`${y.toFixed(y < 3 ? 1 : 0)} m`, 2 * dpr, Y(y) + 3 * dpr);
+  }
+  ctx.fillText(`${xmax.toFixed(0)} m`, W - R - 28 * dpr, H - 4 * dpr);
+  const plot = (idx, color) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 1.8 * dpr; ctx.beginPath();
+    e.forEach((r, i) => (i ? ctx.lineTo(X(r[0]), Y(r[idx])) : ctx.moveTo(X(r[0]), Y(r[idx]))));
+    ctx.stroke();
+  };
+  plot(1, css('--lidar')); plot(2, css('--vo'));
+}
+
+function updateStats() {
+  const n = S.err.length;
+  const rmse = (i) => Math.sqrt(S.err.reduce((a, r) => a + r[i] * r[i], 0) / Math.max(1, n));
+  const last = S.err[n - 1] || [0, 0, 0];
+  const drift = (e) => (S.dist > 1 ? `${(100 * e / S.dist).toFixed(2)} %` : '–');
+  const yaw = (p) => `${(Math.abs(wrap(p.t - S.gt.t)) * 180 / Math.PI).toFixed(1)}°`;
+  $('l-ate').textContent = `${rmse(1).toFixed(2)} m`; $('v-ate').textContent = `${rmse(2).toFixed(2)} m`;
+  $('l-drift').textContent = drift(last[1]); $('v-drift').textContent = drift(last[2]);
+  $('l-yaw').textContent = yaw(S.lo.pose); $('v-yaw').textContent = yaw(S.vo.pose);
+  $('l-ms').textContent = S.lo.ms.toFixed(1); $('v-ms').textContent = S.vo.ms.toFixed(1);
+  $('dist').textContent = S.dist.toFixed(1); $('frame').textContent = S.frame;
+  const r = S.lo.ratio;
+  $('l-ratio').textContent = Number.isFinite(r) ? r.toFixed(3) : '–';
+  const meter = $('l-meter');
+  meter.style.width = `${Number.isFinite(r) ? Math.min(100, 100 * Math.sqrt(r)) : 0}%`;
+  meter.style.background = r < 0.02 ? css('--bad') : css('--ok');
+  $('l-corr').textContent = `${S.lo.corr}/${S.lo.srcN}`;
+  $('l-corr-m').style.width = `${S.lo.srcN ? 100 * S.lo.corr / S.lo.srcN : 0}%`;
+  $('v-inl').textContent = `${S.vo.nIn}/${S.vo.nM}`;
+  const vm = $('v-meter');
+  vm.style.width = `${S.vo.nM ? 100 * S.vo.nIn / S.vo.nM : 0}%`;
+  vm.style.background = S.vo.nIn < 6 ? css('--bad') : css('--ok');
+  $('v-lost').textContent = S.vo.lost;
+}
+
+function draw() { drawMap(); drawCam(); drawErr(); updateStats(); }
+
+// ---------------------------------------------------------------- UI
+let running = true, acc = 0, lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(0.25, (now - lastT) / 1000); lastT = now;
+  if (running) {
+    acc += dt * P.rate;
+    let n = 0;
+    while (acc >= DT && n < 8) { step(); acc -= DT; n++; }
+    if (acc > DT) acc = 0;
+    if (n) draw();
+  }
+  requestAnimationFrame(loop);
+}
+$('play').addEventListener('click', () => {
+  running = !running; $('play').textContent = running ? 'Pause' : 'Play';
+});
+$('step').addEventListener('click', () => { step(); draw(); });
+$('reset').addEventListener('click', reset);
+for (const id of ['env', 'seed', 'density']) $(id).addEventListener('change', reset);
+for (const el of document.querySelectorAll('.controls input, .controls select, #follow, #manual')) {
+  el.addEventListener('input', () => { readParams(); if (!running) draw(); });
+}
+$('follow').addEventListener('change', () => { readParams(); draw(); });
+window.addEventListener('keydown', (e) => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'].includes(k)) {
+    keys[k] = true;
+    if (P.manual && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') e.preventDefault();
+  }
+});
+window.addEventListener('keyup', (e) => { keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; });
+window.addEventListener('resize', draw);
+reset();
+requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>

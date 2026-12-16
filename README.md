@@ -23,6 +23,7 @@
   </p>
   <p align="center">
     <a href="https://rsasaki0109.github.io/localization_zoo/"><b>↪ Open the interactive benchmark and method explorer</b></a>
+    · <a href="https://rsasaki0109.github.io/localization_zoo/simulator/">LiDAR &amp; visual odometry simulator (in-browser)</a>
   </p>
 </div>
 

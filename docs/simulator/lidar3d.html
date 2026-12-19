@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>3D LiDAR odometry simulator · Localization Zoo</title>
-    <meta name="description" content="In-browser simulation of a spinning multi-channel LiDAR and 6-DoF ICP odometry on synthetic 3D scenes.">
+    <meta name="description" content="In-browser simulation of a spinning multi-channel LiDAR and 6-DoF ICP odometry on synthetic 3D scenes and a district of Karlsruhe built from OpenStreetMap.">
     <style>
       :root {
         --bg: #ffffff; --fg: #1a1a1a; --muted: #6b6b6b; --line: #e4e4e4;
@@ -76,14 +76,16 @@
       <div class="crumbs"><a href="../">← Localization Zoo</a><a href="./">2D LiDAR &amp; visual odometry simulator</a></div>
       <h1>3D LiDAR odometry simulator</h1>
       <p class="lede">
-        A car with a spinning multi-channel LiDAR drives through a synthetic 3D scene: a city block on
-        a slope, a hilly park and a long tunnel. Each sweep is ray-cast in your browser and fed to a
+        A car with a spinning multi-channel LiDAR drives through a 3D scene: a city block on a slope, a
+        hilly park, a long tunnel, or the centre of Karlsruhe built from OpenStreetMap buildings, trees
+        and streets. Each sweep is ray-cast in your browser and fed to a
         6-DoF ICP odometry in the style of KISS-ICP (deskewing, voxel map, adaptive threshold). Change
         the sensor, the noise and the algorithm and watch the estimate drift, including in height,
         pitch and roll.
       </p>
       <p class="note">
-        Everything here is synthetic and simplified. The errors are for building intuition only and are
+        The sensor, the motion and three of the scenes are synthetic, and the OpenStreetMap scene is a
+        simplified extrusion of map data. The errors are for building intuition only and are
         not benchmark results; the KITTI numbers are on the <a href="../#fixed-leaderboard">main page</a>.
       </p>
 
@@ -99,6 +101,7 @@
               <option value="urban">City block on a slope</option>
               <option value="park">Hilly park</option>
               <option value="tunnel">Long tunnel</option>
+              <option value="karlsruhe">Karlsruhe (OpenStreetMap)</option>
             </select>
             <label class="check"><input id="follow" type="checkbox" checked> Follow car</label>
             <button id="overview" type="button">Overview</button>
@@ -187,7 +190,7 @@
 
       <h2>What is simulated</h2>
       <ul>
-        <li><b>Scene.</b> A terrain height field and oriented boxes, vertical cylinders and spheres (buildings, cars, poles, tree trunks and canopies, rocks, the tunnel).</li>
+        <li><b>Scene.</b> A terrain height field and oriented boxes, vertical cylinders and spheres (buildings, cars, poles, tree trunks and canopies, rocks, the tunnel). The Karlsruhe scene is built from an OpenStreetMap extract instead: building footprints extruded to their tagged height (or level count × 3.2 m, or an assumed 4 levels), walls and fences as thin boxes, trees from mapped tree positions, and the loop along mapped streets. The ground there is flat, which the real area nearly is. The extract and the conversion command are in <a href="https://github.com/rsasaki0109/localization_zoo/blob/main/evaluation/scripts/build_lidar3d_osm_scene.py">build_lidar3d_osm_scene.py</a>.</li>
         <li><b>Motion.</b> 10 Hz. The car starts from standstill and follows the loop with pure pursuit (yaw acceleration limited to 0.6 rad/s²), its speed swinging ±30 % around the slider value over 20 s. It sits on the terrain, so it climbs, pitches and rolls. The sensor is 1.8 m above the ground.</li>
         <li><b>LiDAR.</b> Uniformly spaced channels over the stated vertical field of view (a simplification: real sensors space them unevenly), one full turn per sweep, Gaussian range noise, returns under 1.5 m dropped. With the rolling sweep on, each azimuth column is cast from the pose at its own time but reported in the end-of-sweep frame, as a driver does.</li>
         <li><b>Odometry.</b> Constant-velocity prediction; optional deskewing with that prediction; voxel downsampling to half the map voxel (for the map) and 1.5× the map voxel (for registration); Gauss-Newton ICP on SE(3) against a voxel-hashed local map (at most 20 points per voxel, 27-voxel neighbour search, map cropped at the maximum range), with a Geman-McClure kernel and light Levenberg damping. The adaptive threshold follows KISS-ICP: σ is the RMS of the model deviation (prediction vs. result), the gate is 3σ and the kernel scale σ/3. No loop closure and no IMU.</li>
@@ -197,6 +200,7 @@
 
       <h2>Things to try</h2>
       <ul>
+        <li><b>Karlsruhe (OpenStreetMap):</b> the straight streets of the city centre are corridors too, milder than the tunnel: the weakest direction is usually <i>forward</i>, and the constraint ratio drops near zero on a few stretches. With the defaults (seed 7, 1500 sweeps, 1.1 km, almost two laps) the ATE was 0.17 m; with <i>Deskew</i> off it was 1.3 m; with 16 channels, a 0.8° step and 0.05 m noise, 0.38 m; with point-to-point, 112 m. The car slows for corners here (lateral acceleration ≤ 1.5 m/s²), so the speed slider is an upper limit.</li>
         <li><b>Long tunnel:</b> once both ends of the 220 m tunnel are out of range, the constraint ratio falls to zero along the forward axis and the estimate slides along the tunnel. The error stays after the exit, since nothing closes the loop. With the defaults (seed 7) it reaches about 43 m inside the tunnel and stays at about 41 m.</li>
         <li><b>Deskewing:</b> at 18 m/s in the city, turning <i>Deskew</i> off raised the ATE from 0.56 m to 18 m in our run (1.3 km, seed 7).</li>
         <li><b>Point-to-point:</b> switch the residual and watch the estimate stay behind the car (see above).</li>
@@ -422,12 +426,25 @@ function hitSph(s, o, d, best) {
   const t = -b - Math.sqrt(disc);
   return t > 1e-6 && t < best ? t : best;
 }
-const HIT = { box: hitBox, cyl: hitCyl, sph: hitSph };
+// A vertical wall segment from (ax, ay) to (ax + ex, ay + ey), between heights z0 and z1.
+function hitWall(w, o, d, best) {
+  const den = d[0] * w.ey - d[1] * w.ex;
+  if (Math.abs(den) < 1e-12) return best;
+  const qx = w.ax - o[0], qy = w.ay - o[1];
+  const t = (qx * w.ey - qy * w.ex) / den;
+  if (!(t > 1e-6 && t < best)) return best;
+  const u = (qx * d[1] - qy * d[0]) / den;
+  if (u < 0 || u > 1) return best;
+  const z = o[2] + d[2] * t;
+  return z >= w.z0 && z <= w.z1 ? t : best;
+}
+const HIT = { box: hitBox, cyl: hitCyl, sph: hitSph, wall: hitWall };
 
 // ================================================================ scenes
 const COL = {
   building: [0.72, 0.69, 0.64], car: [0.55, 0.62, 0.72], pole: [0.45, 0.45, 0.48], trunk: [0.45, 0.33, 0.22],
   canopy: [0.30, 0.52, 0.30], rock: [0.55, 0.53, 0.50], concrete: [0.62, 0.62, 0.60], hut: [0.70, 0.55, 0.42],
+  tagged: [0.90, 0.82, 0.68], assumed: [0.76, 0.78, 0.80], barrier: [0.58, 0.56, 0.52], hedge: [0.32, 0.48, 0.30],
 };
 function mkBox(cx, cy, z0, sx, sy, sz, yaw, col) {
   return { type: 'box', cx, cy, zc: z0 + sz / 2, hx: sx / 2, hy: sy / 2, hz: sz / 2, yaw, c: Math.cos(yaw), s: Math.sin(yaw), br: Math.hypot(sx, sy) / 2, col };
@@ -447,6 +464,57 @@ function addTree(objs, T, x, y, rng) {
   const z = T.h(x, y), h = 2.5 + rng.u() * 2, r = 1.6 + rng.u() * 1.6;
   objs.push(mkCyl(x, y, 0.2 + rng.u() * 0.15, z - 0.5, z + h, COL.trunk));
   objs.push(mkSph(x, y, z + h + r * 0.6, r, COL.canopy));
+}
+
+// ---------------------------------------------------------------- OpenStreetMap scenes
+// Data files under data/ are made by evaluation/scripts/build_lidar3d_osm_scene.py and loaded on demand.
+const ROAD_W = { secondary: 12, tertiary: 10, residential: 7, living_street: 6, unclassified: 6, service: 4,
+  pedestrian: 6, footway: 2, cycleway: 2, path: 1.5, steps: 2.5 };
+const DRIVE_K = new Set(['secondary', 'tertiary', 'residential', 'living_street', 'unclassified', 'service', 'primary', 'trunk']);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const area2 = (p) => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q[0] * r[1] - r[0] * q[1]; } return a; };
+function buildOsm(d, rng) {
+  const B = d.bounds.slice(), objs = [], polys = [];
+  const grow = (x, y) => { B[0] = Math.min(B[0], x - 10); B[1] = Math.min(B[1], y - 10); B[2] = Math.max(B[2], x + 10); B[3] = Math.max(B[3], y + 10); };
+  for (const b of d.buildings) {
+    // Buildings are at least 2.5 m tall, so the sensor (1.8 m) never looks onto a roof and walls suffice for ray casting.
+    const h = Math.max(2.5, b.h), p = area2(b.p) < 0 ? b.p.slice().reverse() : b.p;
+    const shade = 0.92 + 0.12 * rng.u();
+    const roof = rng.u() < 0.7 ? [0.60, 0.33, 0.26] : [0.42, 0.43, 0.46];
+    polys.push({ p, z0: -0.5, z1: h, col: (b.a ? COL.assumed : COL.tagged).map((c) => c * shade), roof: roof.map((c) => c * (0.9 + 0.15 * rng.u())) });
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], c = p[(i + 1) % p.length], ex = c[0] - a[0], ey = c[1] - a[1];
+      grow(a[0], a[1]);
+      objs.push({ type: 'wall', ax: a[0], ay: a[1], ex, ey, z0: -0.5, z1: h, cx: a[0] + ex / 2, cy: a[1] + ey / 2, br: Math.hypot(ex, ey) / 2 });
+    }
+  }
+  for (const w of d.barriers) for (let i = 0; i + 1 < w.p.length; i++) {
+    const a = w.p[i], c = w.p[i + 1], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
+    if (L < 0.05) continue;
+    const hedge = w.h <= 1.2;
+    objs.push(mkBox((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, -0.2, L, hedge ? 0.8 : 0.3, w.h + 0.2, Math.atan2(c[1] - a[1], c[0] - a[0]), hedge ? COL.hedge : COL.barrier));
+  }
+  const T = new Terrain(() => 0, B, 8);
+  for (const [x, y] of d.trees) if (distToPath(x, y, d.loop) > 2.5) addTree(objs, T, x, y, rng);
+  const c = d.counts;
+  const html = `${c.buildings} buildings from OpenStreetMap footprints: ${c.height} with a <code>height</code> tag, ${c.levels} with ` +
+    `<code>building:levels</code> (× ${d.levelHeight} m), and ${c.assumed} with neither, drawn grey and given ${d.defaultLevels} levels. ` +
+    `${c.skippedRelations} multipolygon buildings are left out. Trees, walls, fences and hedges come from the same extract; roads are drawn ` +
+    `but are flat to the LiDAR. The loop (${Math.round(d.loopLength)} m) follows streets. ` +
+    `Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL 1.0 (retrieved ${esc(d.retrieved)}).`;
+  // Real streets are narrow and turn sharply: slow down for curves and follow the line more tightly.
+  return { B, T, wps: d.loop, objs, polys, roads: d.roads, ground: [0.56, 0.58, 0.53], html, look: 5, curveSlow: true };
+}
+const OSM_LOADING = {};
+function loadOsm(key) {
+  if (OSM_LOADING[key]) return;
+  OSM_LOADING[key] = true;
+  $('scenario').textContent = 'Loading map data…';
+  const el = document.createElement('script');
+  el.src = `data/${key}.js`;
+  el.onload = () => { OSM_LOADING[key] = false; if (P.env === key) reset(); };
+  el.onerror = () => { OSM_LOADING[key] = false; $('scenario').textContent = `Could not load data/${key}.js.`; };
+  document.head.appendChild(el);
 }
 
 const ENVS = {
@@ -538,6 +606,10 @@ const ENVS = {
       return { B, T, wps, objs, ground: [0.50, 0.50, 0.52] };
     },
   },
+  karlsruhe: {
+    osm: 'karlsruhe',
+    build(rng) { return buildOsm(window.LZ_OSM_SCENES.karlsruhe, rng); },
+  },
 };
 
 // ================================================================ params / state
@@ -575,9 +647,11 @@ function vehiclePose(x, y, yaw) {
 function reset() {
   readParams();
   const env = ENVS[P.env];
+  if (env.osm && !(window.LZ_OSM_SCENES && window.LZ_OSM_SCENES[env.osm])) { loadOsm(env.osm); return; }
   S = { frame: 0, dist: 0 };
   S.world = env.build(makeRng(P.seed * 7919 + 1));
   S.path = densify(S.world.wps, PATH_STEP);
+  S.vcap = S.world.curveSlow ? curveSpeedCap(S.path) : null;
   const w0 = S.world.wps[0], w1 = S.world.wps[1];
   S.car = { x: w0[0], y: w0[1], yaw: Math.atan2(w1[1] - w0[1], w1[0] - w0[0]), idx: 0, w: 0 };
   S.gt = vehiclePose(S.car.x, S.car.y, S.car.yaw); S.gtPrev = S.gt;
@@ -586,24 +660,42 @@ function reset() {
   S.lo = { pose: S.gt, delta: Pose.I(), init: false, map: new Map(), sse: 0, num: 0, sigma: 2, traj: [S.gt.t],
     ratio: NaN, weak: '–', corr: 0, src: 0, nPts: 0, ms: 0, rayMs: 0, scanWorld: [] };
   S.err = [];
-  $('scenario').textContent = env.text;
+  if (S.world.html) $('scenario').innerHTML = S.world.html; else $('scenario').textContent = env.text;
   if (R3) R3.setStatic(S.world);
   if (!P.follow) viewOverview();
+  else if (S.world.html) { cam.pitch = Math.max(cam.pitch, 0.95); cam.dist = Math.max(cam.dist, 70); }
   step();
   draw();
 }
 
 // ================================================================ ground truth motion
+// Speed cap along a closed path: lateral acceleration ≤ 1.5 m/s² (curvature over ±5 m), braking and accelerating ≤ 1.5 m/s².
+function curveSpeedCap(path) {
+  const n = path.length, k = Math.round(5 / PATH_STEP), cap = new Float64Array(n), A = 1.5;
+  for (let i = 0; i < n; i++) {
+    const a = path[(i - k + n) % n], b = path[i], c = path[(i + k) % n];
+    const turn = Math.abs(wrap(Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0])));
+    cap[i] = Math.max(2, Math.sqrt(A / Math.max(1e-6, turn / (2 * k * PATH_STEP))));
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 2 * n - 1; j >= 0; j--) { const i = j % n, nx = (i + 1) % n; cap[i] = Math.min(cap[i], Math.sqrt(cap[nx] ** 2 + 2 * A * PATH_STEP)); }
+    for (let j = 0; j < 2 * n; j++) { const i = j % n, pv = (i - 1 + n) % n; cap[i] = Math.min(cap[i], Math.sqrt(cap[pv] ** 2 + 2 * A * PATH_STEP)); }
+  }
+  return cap;
+}
 function stepGT() {
   const c = S.car, n = S.path.length;
-  const v = P.speed * (1 + 0.3 * Math.sin(2 * Math.PI * S.frame * DT / 20)) * Math.min(1, S.frame * DT / 3);
+  let v = P.speed * (1 + 0.3 * Math.sin(2 * Math.PI * S.frame * DT / 20)) * Math.min(1, S.frame * DT / 3);
+  if (S.vcap) v = Math.min(v, S.vcap[c.idx]);
   let best = c.idx, bd = Infinity;
   for (let k = 0; k < 80; k++) {
     const i = (c.idx + k) % n, q = S.path[i], d = (q[0] - c.x) ** 2 + (q[1] - c.y) ** 2;
     if (d < bd) { bd = d; best = i; }
   }
   c.idx = best;
-  const la = S.path[(best + Math.round(LOOK / PATH_STEP)) % n];
+  // OSM scenes look ahead less at low speed (tight corners) but at least 1.2 s ahead, which keeps the rate-limited steering stable.
+  const look = S.world.look ? Math.max(S.world.look, 1.2 * v) : LOOK;
+  const la = S.path[(best + Math.round(look / PATH_STEP)) % n];
   const ld = Math.max(1, Math.hypot(la[0] - c.x, la[1] - c.y));
   const e = wrap(Math.atan2(la[1] - c.y, la[0] - c.x) - c.yaw);
   // Steering is rate-limited (yaw acceleration ≤ 0.6 rad/s²), as on a real car.
@@ -626,17 +718,20 @@ function lidarSweep() {
   const rel = Pose.between(S.gtPrev, S.gt);
   const travel = norm(rel.t) + 0.5;
   // Bin the objects by the azimuth interval they cover, seen from the sensor.
-  const NB = 180, bins = Array.from({ length: NB }, () => []), all = [];
+  // Each bin is sorted by a lower bound on the horizontal distance, so a ray stops testing once that bound passes its hit.
+  const NB = 180, bins = Array.from({ length: NB }, () => []), all = [], near = new Float64Array(S.world.objs.length);
   const o0 = S.gt.t;
   for (let i = 0; i < S.world.objs.length; i++) {
     const ob = S.world.objs[i], dx = ob.cx - o0[0], dy = ob.cy - o0[1], D = Math.hypot(dx, dy), br = ob.br + travel;
     if (D - br > maxR) continue;
+    near[i] = D - br;
     all.push(i);
     if (D <= br + 0.5) { for (const b of bins) b.push(i); continue; }
     const half = Math.asin(Math.min(1, br / D)), mid = Math.atan2(dy, dx);
     const b0 = Math.floor((mid - half + Math.PI) / (2 * Math.PI) * NB), b1 = Math.floor((mid + half + Math.PI) / (2 * Math.PI) * NB);
     for (let b = b0; b <= b1; b++) bins[((b % NB) + NB) % NB].push(i);
   }
+  for (const b of bins) b.sort((i, j) => near[i] - near[j]);
   const objs = S.world.objs, T = S.world.T;
   const pts = [], range = new Float32Array(C * K);
   for (let k = 0; k < K; k++) {
@@ -650,7 +745,8 @@ function lidarSweep() {
       let t = T.raycast(o, d, maxR);
       const dxy = Math.hypot(d[0], d[1]);
       const list = dxy < 0.05 ? all : bins[Math.min(NB - 1, Math.floor((Math.atan2(d[1], d[0]) + Math.PI) / (2 * Math.PI) * NB))];
-      for (let j = 0; j < list.length; j++) { const ob = objs[list[j]]; t = HIT[ob.type](ob, o, d, t); }
+      if (list === all) for (let j = 0; j < list.length; j++) { const ob = objs[list[j]]; t = HIT[ob.type](ob, o, d, t); }
+      else for (let j = 0; j < list.length && near[list[j]] <= t; j++) { const ob = objs[list[j]]; t = HIT[ob.type](ob, o, d, t); }
       if (!(t < maxR) || t < MIN_R) continue;
       const r = t + P.rnoise * S.rng.n();
       pts.push([r * ds[0], r * ds[1], r * ds[2], s]);
@@ -773,8 +869,15 @@ function lidarOdom(scan) {
     let Tn = res.T;
     L.corr = res.corr;
     if (res.corr < 20 || !res.H) { Tn = pred; L.ratio = 0; L.weak = 'lost'; } else {
-      // Translational information after marginalising rotation (Schur complement).
-      const H = res.H, at = (r, c) => H[r * 6 + c];
+      // Translational information after marginalising rotation (Schur complement), with the rotation taken
+      // about the sensor rather than the world origin: H_c = Mᵀ H M, M = [[I, [c]×], [0, I]].
+      const c = Tn.t, M = new Float64Array(36);
+      for (let i = 0; i < 6; i++) M[i * 7] = 1;
+      M[0 * 6 + 4] = -c[2]; M[0 * 6 + 5] = c[1]; M[1 * 6 + 3] = c[2]; M[1 * 6 + 5] = -c[0]; M[2 * 6 + 3] = -c[1]; M[2 * 6 + 4] = c[0];
+      const H = new Float64Array(36), HM = new Float64Array(36);
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { let s = 0; for (let k = 0; k < 6; k++) s += res.H[i * 6 + k] * M[k * 6 + j]; HM[i * 6 + j] = s; }
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { let s = 0; for (let k = 0; k < 6; k++) s += M[k * 6 + i] * HM[k * 6 + j]; H[i * 6 + j] = s; }
+      const at = (r, c) => H[r * 6 + c];
       const Hrr = [at(3, 3), at(3, 4), at(3, 5), at(4, 3), at(4, 4), at(4, 5), at(5, 3), at(5, 4), at(5, 5)];
       const Ht = [];
       const cols = [0, 1, 2].map((j) => solveN(Hrr, [at(3, j), at(4, j), at(5, j)], 3) || [0, 0, 0]);
@@ -835,12 +938,25 @@ const m4 = {
     return o;
   },
 };
-const VS_MESH = `attribute vec3 p; attribute vec3 n; attribute vec3 c; uniform mat4 mvp; uniform vec3 eye; uniform vec3 L;
-uniform float fog0; uniform float fogR; varying vec3 vc; varying float fog;
-void main(){ gl_Position = mvp*vec4(p,1.0); float d = max(dot(normalize(n), L), 0.0);
-  vc = c*(0.45+0.55*d); fog = clamp((length(p-eye)-fog0)/fogR, 0.0, 0.8); }`;
-const FS_MESH = `precision mediump float; varying vec3 vc; varying float fog; uniform vec3 bg; uniform float alpha;
-void main(){ gl_FragColor = vec4(mix(vc, bg, fog), alpha); }`;
+// f = 1 marks building facades, which get a window pattern (3.2 m storeys) in the fragment shader.
+const VS_MESH = `attribute vec3 p; attribute vec3 n; attribute vec3 c; attribute float f; uniform mat4 mvp; uniform vec3 eye; uniform vec3 L;
+uniform float fog0; uniform float fogR; varying vec3 vc; varying float fog; varying vec3 vp; varying vec3 vn; varying float vf;
+void main(){ gl_Position = mvp*vec4(p,1.0); vec3 nn = normalize(n); float d = max(dot(nn, L), 0.0);
+  float d2 = max(dot(nn, normalize(vec3(-0.6, 0.55, 0.35))), 0.0);
+  vc = c*(0.42+0.48*d+0.22*d2); fog = clamp((length(p-eye)-fog0)/fogR, 0.0, 0.8); vp = p; vn = nn; vf = f; }`;
+const FS_MESH = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec3 vc; varying float fog; varying vec3 vp; varying vec3 vn; varying float vf; uniform vec3 bg; uniform float alpha;
+void main(){ vec3 col = vc;
+  if (vf > 0.5 && abs(vn.z) < 0.5 && vp.z > 0.9) {
+    float u = dot(vp.xy, normalize(vec2(-vn.y, vn.x)));
+    float fz = fract(vp.z / 3.2), fu = fract(u / 3.4);
+    if (fz > 0.32 && fz < 0.78 && fu > 0.25 && fu < 0.75) col = col * 0.42 + vec3(0.06, 0.09, 0.13);
+  }
+  gl_FragColor = vec4(mix(col, bg, fog), alpha); }`;
 const VS_PT = `attribute vec3 p; attribute vec3 c; uniform mat4 mvp; uniform float ps; varying vec3 vc;
 void main(){ gl_Position = mvp*vec4(p,1.0); gl_PointSize = ps; vc = c; }`;
 const FS_PT = `precision mediump float; varying vec3 vc; uniform float round;
@@ -852,6 +968,32 @@ function hexToRgb(s) {
   const m = s.match(/[\d.]+/g); return m ? m.slice(0, 3).map((x) => x / 255) : [0.5, 0.5, 0.5];
 }
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+// Ear clipping for a counter-clockwise simple polygon; falls back to a fan if the polygon is not simple.
+function earClip(p) {
+  const idx = p.map((_, i) => i), out = [];
+  const crs = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  let guard = 0;
+  while (idx.length > 3 && guard++ < 4 * p.length * p.length) {
+    let cut = false;
+    for (let k = 0; k < idx.length; k++) {
+      const i0 = idx[(k + idx.length - 1) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length];
+      const a = p[i0], b = p[i1], c = p[i2];
+      if (crs(a, b, c) <= 0) continue;
+      let inside = false;
+      for (const m of idx) {
+        if (m === i0 || m === i1 || m === i2) continue;
+        const q = p[m];
+        if (crs(a, b, q) >= 0 && crs(b, c, q) >= 0 && crs(c, a, q) >= 0) { inside = true; break; }
+      }
+      if (inside) continue;
+      out.push([i0, i1, i2]); idx.splice(k, 1); cut = true; break;
+    }
+    if (!cut) break;
+  }
+  for (let k = 1; k + 1 < idx.length; k++) out.push([idx[0], idx[k], idx[k + 1]]);
+  return out;
+}
 
 function makeRenderer(cv) {
   const gl = cv.getContext('webgl', { antialias: true });
@@ -866,7 +1008,8 @@ function makeRenderer(cv) {
   };
   const mesh = prog(VS_MESH, FS_MESH), pt = prog(VS_PT, FS_PT);
   const buf = () => gl.createBuffer();
-  const st = { mesh: { p: buf(), n: buf(), c: buf(), count: 0 }, ghost: { p: buf(), n: buf(), c: buf(), count: 0 }, dyn: { p: buf(), c: buf() } };
+  const st = { mesh: { p: buf(), n: buf(), c: buf(), f: buf(), count: 0 }, ghost: { p: buf(), n: buf(), c: buf(), f: buf(), count: 0 }, dyn: { p: buf(), c: buf() } };
+  const bindF = (b) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(mesh.a.f); gl.vertexAttribPointer(mesh.a.f, 1, gl.FLOAT, false, 0, 0); };
   const bind = (prg, name, b, data, usage) => {
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
     if (data) gl.bufferData(gl.ARRAY_BUFFER, data, usage);
@@ -875,11 +1018,11 @@ function makeRenderer(cv) {
   const R3 = {
     gl,
     setStatic(world) {
-      const solid = { P: [], N: [], C: [] }, ghost = { P: [], N: [], C: [] };
-      let P_ = solid.P, N_ = solid.N, C_ = solid.C;
+      const solid = { P: [], N: [], C: [], F: [] }, ghost = { P: [], N: [], C: [], F: [] };
+      let P_ = solid.P, N_ = solid.N, C_ = solid.C, F_ = solid.F, fac = 0;
       const tri = (a, b, c, col, n) => {
         if (!n) { n = cross(sub(b, a), sub(c, a)); const l = norm(n) || 1; n = mul(n, 1 / l); }
-        for (const v of [a, b, c]) { P_.push(...v); N_.push(...n); C_.push(...col); }
+        for (const v of [a, b, c]) { P_.push(...v); N_.push(...n); C_.push(...col); F_.push(fac); }
       };
       const quad = (a, b, c, d, col) => { tri(a, b, c, col); tri(a, c, d, col); };
       const T = world.T, B = world.B, st2 = Math.max(2, T.res);
@@ -889,12 +1032,34 @@ function makeRenderer(cv) {
         const shade = 0.94 + 0.06 * (((Math.floor(x / 10) + Math.floor(y / 10)) & 1));
         const col = world.ground.map((c) => c * shade);
         for (const [i, j, k] of [[0, 1, 2], [0, 2, 3]]) {
-          for (const p of [v[i], v[j], v[k]]) { P_.push(...p); N_.push(...gn(p[0], p[1])); C_.push(...col); }
+          for (const p of [v[i], v[j], v[k]]) { P_.push(...p); N_.push(...gn(p[0], p[1])); C_.push(...col); F_.push(0); }
         }
       }
+      for (const r of world.roads || []) {
+        const w = (ROAD_W[r.k] || 3) / 2, z = DRIVE_K.has(r.k) ? 0.03 : 0.02;
+        const col = DRIVE_K.has(r.k) ? [0.38, 0.38, 0.40] : [0.70, 0.67, 0.62];
+        for (let i = 0; i + 1 < r.p.length; i++) {
+          const a = r.p[i], b = r.p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (L < 1e-3) continue;
+          // Extend each piece by half the width so consecutive pieces overlap at bends.
+          const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = -uy * w, ny = ux * w, ex = ux * w, ey = uy * w;
+          quad([a[0] - ex + nx, a[1] - ey + ny, z], [a[0] - ex - nx, a[1] - ey - ny, z], [b[0] + ex - nx, b[1] + ey - ny, z], [b[0] + ex + nx, b[1] + ey + ny, z], col);
+        }
+      }
+      for (const pl of world.polys || []) {
+        const p = pl.p, n = p.length;
+        fac = 1;
+        for (let i = 0; i < n; i++) {
+          const a = p[i], b = p[(i + 1) % n];
+          quad([a[0], a[1], pl.z0], [b[0], b[1], pl.z0], [b[0], b[1], pl.z1], [a[0], a[1], pl.z1], pl.col);
+        }
+        fac = 0;
+        for (const [i, j, k] of earClip(p)) tri([p[i][0], p[i][1], pl.z1], [p[j][0], p[j][1], pl.z1], [p[k][0], p[k][1], pl.z1], pl.roof, [0, 0, 1]);
+      }
       for (const o of world.objs) {
+        if (o.type === 'wall') continue;
         const tgt = o.ghost ? ghost : solid;
-        P_ = tgt.P; N_ = tgt.N; C_ = tgt.C;
+        P_ = tgt.P; N_ = tgt.N; C_ = tgt.C; F_ = tgt.F;
         if (o.type === 'box') {
           const corner = (sx, sy, sz) => [o.cx + o.c * sx * o.hx - o.s * sy * o.hy, o.cy + o.s * sx * o.hx + o.c * sy * o.hy, o.zc + sz * o.hz];
           const v = [corner(-1, -1, -1), corner(1, -1, -1), corner(1, 1, -1), corner(-1, 1, -1), corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)];
@@ -923,6 +1088,7 @@ function makeRenderer(cv) {
         gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(src.P), gl.STATIC_DRAW);
         gl.bindBuffer(gl.ARRAY_BUFFER, m.n); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(src.N), gl.STATIC_DRAW);
         gl.bindBuffer(gl.ARRAY_BUFFER, m.c); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(src.C), gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ARRAY_BUFFER, m.f); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(src.F), gl.STATIC_DRAW);
         m.count = src.P.length / 3;
       }
     },
@@ -942,11 +1108,11 @@ function makeRenderer(cv) {
       const Ld = [0.35, 0.25, 0.9], ll = norm(Ld); gl.uniform3fv(mesh.u.L, Ld.map((x) => x / ll));
       gl.uniform3fv(mesh.u.bg, bg); gl.uniform1f(mesh.u.alpha, 1);
       gl.uniform1f(mesh.u.fog0, Math.max(60, cam.dist)); gl.uniform1f(mesh.u.fogR, Math.max(400, 4 * cam.dist));
-      bind(mesh, 'p', st.mesh.p); bind(mesh, 'n', st.mesh.n); bind(mesh, 'c', st.mesh.c);
+      bind(mesh, 'p', st.mesh.p); bind(mesh, 'n', st.mesh.n); bind(mesh, 'c', st.mesh.c); bindF(st.mesh.f);
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1);
       gl.drawArrays(gl.TRIANGLES, 0, st.mesh.count);
       gl.disable(gl.POLYGON_OFFSET_FILL);
-      gl.disableVertexAttribArray(mesh.a.n);
+      gl.disableVertexAttribArray(mesh.a.n); gl.disableVertexAttribArray(mesh.a.f);
       // dynamic points and lines
       gl.useProgram(pt.p);
       gl.uniformMatrix4fv(pt.u.mvp, false, mvp);
@@ -958,11 +1124,11 @@ function makeRenderer(cv) {
       if (st.ghost.count) {
         gl.useProgram(mesh.p);
         gl.uniform1f(mesh.u.alpha, 0.22);
-        bind(mesh, 'p', st.ghost.p); bind(mesh, 'n', st.ghost.n); bind(mesh, 'c', st.ghost.c);
+        bind(mesh, 'p', st.ghost.p); bind(mesh, 'n', st.ghost.n); bind(mesh, 'c', st.ghost.c); bindF(st.ghost.f);
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
         gl.drawArrays(gl.TRIANGLES, 0, st.ghost.count);
         gl.depthMask(true); gl.disable(gl.BLEND);
-        gl.disableVertexAttribArray(mesh.a.n);
+        gl.disableVertexAttribArray(mesh.a.n); gl.disableVertexAttribArray(mesh.a.f);
       }
     },
   };
@@ -1077,6 +1243,7 @@ function updateStats() {
 
 // ================================================================ draw
 function draw() {
+  if (!S) return;
   if (R3) {
     if (P.follow) cam.target = S.gt.t.slice();
     const L = S.lo, layers = [];
@@ -1113,7 +1280,7 @@ if (!R3) { $('view').style.display = 'none'; $('nogl').style.display = 'block'; 
 let running = true, acc = 0, lastT = performance.now();
 function loop(now) {
   const dt = Math.min(0.25, (now - lastT) / 1000); lastT = now;
-  if (running) {
+  if (running && S) {
     acc += dt * P.rate;
     let n = 0;
     const t0 = performance.now();

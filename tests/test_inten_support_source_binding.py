@@ -2,6 +2,7 @@
 import gzip
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
@@ -167,6 +168,23 @@ class HistoricalSourceBindingTest(unittest.TestCase):
         self.assertEqual(results, ['old', '01', '08', '02'])
         self.assertEqual(seen, results)
         self.assertEqual(peak, 1)
+
+    def test_workers_get_one_blas_kernel_and_environment_is_restored(self):
+        seen = []
+        def run(folder):
+            seen.append(os.environ.get('OPENBLAS_CORETYPE'))
+            raise RuntimeError('stop')
+        verifier = SimpleNamespace(E=STUDY, checker=SimpleNamespace(W=ROOT), validate_in=run,
+                                   ThreadPoolExecutor=object())
+        for preset, expected in ((None, 'Haswell'), ('Zen', 'Zen')):
+            with patch.dict(os.environ), tempfile.TemporaryDirectory() as folder:
+                os.environ.pop('OPENBLAS_CORETYPE', None)
+                if preset:
+                    os.environ['OPENBLAS_CORETYPE'] = preset
+                with self.assertRaisesRegex(RuntimeError, 'stop'):
+                    history.validate_in(verifier, folder)
+                self.assertEqual(os.environ.get('OPENBLAS_CORETYPE'), preset)
+            self.assertEqual(seen.pop(), expected)
 
     def test_archive_paths_cannot_escape_source_fixture(self):
         for value in ('/etc/passwd', '../outside', 'sources/../../outside', ''):

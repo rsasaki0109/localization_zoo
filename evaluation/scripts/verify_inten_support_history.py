@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 
@@ -83,6 +84,27 @@ def bind_sources(module, **kwargs):
             module.W = previous
 
 
+@contextmanager
+def pinned_blas_kernel(name='Haswell'):
+    """Run the worker processes with one fixed OpenBLAS kernel.
+
+    OpenBLAS picks its kernel from the CPU, so the checker's plane-normal
+    eigenvectors differ in the last bits between machines. On one group-08
+    query that is enough to cross the frozen 1e-10 tolerance: 1.17 times the
+    tolerance with the Prescott kernel, 0.83 times with Haswell. The kernel is
+    fixed for the same reason as the workers' thread count; the tolerance is
+    unchanged. An OPENBLAS_CORETYPE that is already set is kept.
+    """
+    if 'OPENBLAS_CORETYPE' in os.environ:
+        yield
+        return
+    os.environ['OPENBLAS_CORETYPE'] = name
+    try:
+        yield
+    finally:
+        del os.environ['OPENBLAS_CORETYPE']
+
+
 class SerialWorkers(ThreadPoolExecutor):
     """Keep the frozen pair/group order with one live worker process at a time."""
     def __init__(self, max_workers=None, **kwargs):
@@ -125,7 +147,7 @@ def validate_in(verifier, folder):
     group population and final global checks are executed unchanged. A pair of
     large reconstruction workers exceeds this environment's available memory.
     """
-    with bind_support_sources(verifier):
+    with bind_support_sources(verifier), pinned_blas_kernel():
         previous_executor = verifier.ThreadPoolExecutor
         verifier.ThreadPoolExecutor = SerialWorkers
         try:

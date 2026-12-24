@@ -3,19 +3,19 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>3D LiDAR odometry simulator · Localization Zoo</title>
-    <meta name="description" content="In-browser simulation of a spinning multi-channel LiDAR and 6-DoF ICP odometry on synthetic 3D scenes and a district of Karlsruhe built from OpenStreetMap.">
+    <title>3D LiDAR and visual odometry simulator · Localization Zoo</title>
+    <meta name="description" content="In-browser simulation of LiDAR and stereo visual odometry in 6-DoF on synthetic 3D scenes and a district of Karlsruhe built from OpenStreetMap.">
     <style>
       :root {
         --bg: #ffffff; --fg: #1a1a1a; --muted: #6b6b6b; --line: #e4e4e4;
         --soft: #f5f5f4; --accent: #0b6bcb; --ok: #2b8a3e; --bad: #c92a2a;
-        --view: #e9ecef; --gt: #1a1a1a; --est: #0b6bcb; --zerr: #d9480f;
+        --view: #e9ecef; --gt: #1a1a1a; --est: #0b6bcb; --vo: #d9480f;
       }
       @media (prefers-color-scheme: dark) {
         :root {
           --bg: #121212; --fg: #e8e8e8; --muted: #9a9a9a; --line: #2c2c2c;
           --soft: #1c1c1c; --accent: #6cb2ff; --ok: #69db7c; --bad: #ff6b6b;
-          --view: #16181c; --gt: #f1f3f5; --est: #6cb2ff; --zerr: #ff8a4c;
+          --view: #16181c; --gt: #f1f3f5; --est: #6cb2ff; --vo: #ff8a4c;
         }
       }
       * { box-sizing: border-box; }
@@ -38,6 +38,7 @@
       #view { aspect-ratio: 16 / 11; background: var(--view); touch-action: none; cursor: grab; }
       #view:active { cursor: grabbing; }
       #range { aspect-ratio: 900 / 128; background: #000; image-rendering: pixelated; }
+      #cam { aspect-ratio: 1242 / 375; background: var(--soft); }
       #err { aspect-ratio: 16 / 7; background: var(--soft); }
       .side { display: flex; flex-direction: column; gap: 14px; }
       .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0 0; }
@@ -52,6 +53,8 @@
       label.row { display: grid; grid-template-columns: 9.5em 1fr 3.8em; align-items: center; gap: 8px; font-size: 0.86rem; }
       label.row > input, label.row > select { min-width: 0; width: 100%; }
       label.row output { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
+      label.row > select { grid-column: span 2; }
+      label.row > select + output { display: none; }
       label.check { font-size: 0.86rem; display: flex; gap: 6px; align-items: center; }
       table { width: 100%; border-collapse: collapse; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
       th, td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
@@ -60,8 +63,8 @@
       .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
       .meter { height: 8px; background: var(--soft); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
       .meter > div { height: 100%; background: var(--ok); width: 0; }
-      .grid3 { display: grid; grid-template-columns: 11em 1fr 5.5em; gap: 8px; align-items: center; font-size: 0.82rem; margin-top: 8px; }
-      .grid3 > span:last-child, .grid3 .num { text-align: right; font-variant-numeric: tabular-nums; }
+      .grid3 { display: grid; grid-template-columns: 11em 1fr 7.6em; gap: 8px; align-items: center; font-size: 0.82rem; margin-top: 8px; }
+      .grid3 > :nth-child(3n) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
       .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
       .ramp { display: inline-block; width: 40px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px;
         background: linear-gradient(90deg, #30123b, #4686fb, #1be5b5, #a4fc3c, #fbb938, #e4460a, #7a0403); }
@@ -74,14 +77,14 @@
   <body>
     <main>
       <div class="crumbs"><a href="../">← Localization Zoo</a><a href="./">2D LiDAR &amp; visual odometry simulator</a></div>
-      <h1>3D LiDAR odometry simulator</h1>
+      <h1>3D LiDAR and visual odometry simulator</h1>
       <p class="lede">
-        A car with a spinning multi-channel LiDAR drives through a 3D scene: a city block on a slope, a
+        A car with a spinning multi-channel LiDAR and a stereo camera drives through a 3D scene: a city block on a slope, a
         hilly park, a long tunnel, or the centre of Karlsruhe built from OpenStreetMap buildings, trees
         and streets. Each sweep is ray-cast in your browser and fed to a
-        6-DoF ICP odometry in the style of KISS-ICP (deskewing, voxel map, adaptive threshold). Change
-        the sensor, the noise and the algorithm and watch the estimate drift, including in height,
-        pitch and roll.
+        6-DoF ICP odometry in the style of KISS-ICP (deskewing, voxel map, adaptive threshold); the camera feeds a feature-based stereo visual
+        odometry on the same drive. Change the sensors, the noise and the algorithms and see where
+        each one drifts, including in height, pitch and roll.
       </p>
       <p class="note">
         The sensor, the motion and three of the scenes are synthetic, and the OpenStreetMap scene is a
@@ -109,11 +112,19 @@
           <div class="legend">
             <span><span class="sw" style="background:var(--gt)"></span>Ground truth</span>
             <span><span class="sw" style="background:var(--est)"></span>LiDAR odometry</span>
+            <span><span class="sw" style="background:var(--vo)"></span>Visual odometry</span>
             <span><span class="ramp"></span>Current sweep (height, placed with the estimate)</span>
             <span><span class="sw" style="background:#8a8f98"></span>Local map</span>
           </div>
           <p class="note" style="margin-top:4px">Drag to orbit, wheel or pinch to zoom.</p>
           <div id="scenario" class="scenario"></div>
+          <h3 style="margin-top:10px">Left camera and matched features</h3>
+          <canvas id="cam" aria-label="View of the left camera with the matched features"></canvas>
+          <div class="legend">
+            <span><span class="sw" style="background:var(--ok)"></span>used by VO</span>
+            <span><span class="sw" style="background:var(--bad)"></span>rejected</span>
+            <span><span class="sw" style="background:var(--muted)"></span>new</span>
+          </div>
         </div>
 
         <div class="side">
@@ -123,27 +134,31 @@
           </div>
           <div class="panel">
             <table>
-              <thead><tr><th>LiDAR odometry</th><th>value</th></tr></thead>
+              <thead><tr><th></th><th><span class="sw" style="background:var(--est)"></span>LiDAR</th><th><span class="sw" style="background:var(--vo)"></span>Stereo VO</th></tr></thead>
               <tbody>
-                <tr><td>ATE RMSE (3D)</td><td id="ate">–</td></tr>
-                <tr><td>Drift (final error / distance)</td><td id="drift">–</td></tr>
-                <tr><td>Height error now</td><td id="zerr">–</td></tr>
-                <tr><td>Rotation error now (yaw / pitch / roll)</td><td id="rerr">–</td></tr>
-                <tr><td>Points per sweep → source points</td><td id="npts">–</td></tr>
-                <tr><td>Ray casting / odometry (ms)</td><td id="ms">–</td></tr>
+                <tr><td>ATE RMSE (3D)</td><td id="ate">–</td><td id="v-ate">–</td></tr>
+                <tr><td>Drift (final error / distance)</td><td id="drift">–</td><td id="v-drift">–</td></tr>
+                <tr><td>Height error now</td><td id="zerr">–</td><td id="v-zerr">–</td></tr>
+                <tr><td>Yaw error now</td><td id="yaw">–</td><td id="v-yaw">–</td></tr>
+                <tr><td>Pitch error now</td><td id="pitch">–</td><td id="v-pitch">–</td></tr>
+                <tr><td>Roll error now</td><td id="roll">–</td><td id="v-roll">–</td></tr>
+                <tr><td>Sensing / odometry (ms)</td><td id="ms">–</td><td id="v-ms">–</td></tr>
               </tbody>
             </table>
             <p class="note" style="margin:8px 0 2px">Distance <span id="dist">0</span> m · sweep <span id="frame">0</span> (10 Hz).</p>
             <div class="grid3">
               <span>Constraint λmin/λmax</span><div class="meter"><div id="meter"></div></div><span id="ratio">–</span>
               <span>Weakest direction</span><span></span><span id="weak">–</span>
+              <span>Points → source points</span><span></span><span id="npts">–</span>
               <span>Correspondences</span><div class="meter"><div id="corr-m"></div></div><span id="corr">–</span>
               <span>Adaptive threshold</span><span></span><span id="thr">–</span>
               <span>Map voxels</span><span></span><span id="mapn">–</span>
+              <span>VO inliers / matches</span><div class="meter"><div id="v-meter"></div></div><span id="v-inl">–</span>
+              <span>VO frames lost</span><span></span><span id="v-lost">0</span>
             </div>
           </div>
           <div class="panel">
-            <h3>Error vs distance: <span style="color:var(--est)">3D position</span>, <span style="color:var(--zerr)">height</span></h3>
+            <h3>3D position error: <span style="color:var(--est)">LiDAR</span>, <span style="color:var(--vo)">VO</span> (dashed: LiDAR height)</h3>
             <canvas id="err" aria-label="Position and height error over distance"></canvas>
           </div>
         </div>
@@ -186,23 +201,35 @@
           <label class="check"><input id="adaptive" type="checkbox" checked> Adaptive correspondence threshold</label>
           <p class="note">With the adaptive threshold off, the gate is fixed at 1 m and the kernel scale at 0.3 m.</p>
         </div>
+        <div class="panel">
+          <h3>Stereo camera &amp; VO</h3>
+          <label class="row">Texture density<input id="texture" type="range" min="0.02" max="1" step="0.02" value="0.5"><output></output></label>
+          <label class="row">Pixel noise σ (px)<input id="pnoise" type="range" min="0" max="2" step="0.1" value="0.5"><output></output></label>
+          <label class="row">Wrong matches<input id="wrong" type="range" min="0" max="0.6" step="0.05" value="0.1"><output></output></label>
+          <label class="row">Baseline (m)<input id="baseline" type="range" min="0.1" max="1" step="0.02" value="0.54"><output></output></label>
+          <label class="check"><input id="ransac" type="checkbox" checked> RANSAC outlier rejection</label>
+        </div>
       </div>
 
       <h2>What is simulated</h2>
       <ul>
         <li><b>Scene.</b> A terrain height field and oriented boxes, vertical cylinders and spheres (buildings, cars, poles, tree trunks and canopies, rocks, the tunnel). The Karlsruhe scene is built from an OpenStreetMap extract instead: building footprints extruded to their tagged height (or level count × 3.2 m, or an assumed 4 levels), walls and fences as thin boxes, trees from mapped tree positions, and the loop along mapped streets. The ground there is flat, which the real area nearly is. The extract and the conversion command are in <a href="https://github.com/rsasaki0109/localization_zoo/blob/main/evaluation/scripts/build_lidar3d_osm_scene.py">build_lidar3d_osm_scene.py</a>.</li>
-        <li><b>Motion.</b> 10 Hz. The car starts from standstill and follows the loop with pure pursuit (yaw acceleration limited to 0.6 rad/s²), its speed swinging ±30 % around the slider value over 20 s. It sits on the terrain, so it climbs, pitches and rolls. The sensor is 1.8 m above the ground.</li>
+        <li><b>Motion.</b> 10 Hz. The car starts from standstill and follows the loop with pure pursuit (yaw acceleration limited to 0.6 rad/s²), its speed swinging ±30 % around the slider value over 20 s. It slows for corners (lateral acceleration ≤ 1.5 m/s²), so the slider is an upper limit there. It sits on the terrain, so it climbs, pitches and rolls. The sensor is 1.8 m above the ground.</li>
         <li><b>LiDAR.</b> Uniformly spaced channels over the stated vertical field of view (a simplification: real sensors space them unevenly), one full turn per sweep, Gaussian range noise, returns under 1.5 m dropped. With the rolling sweep on, each azimuth column is cast from the pose at its own time but reported in the end-of-sweep frame, as a driver does.</li>
         <li><b>Odometry.</b> Constant-velocity prediction; optional deskewing with that prediction; voxel downsampling to half the map voxel (for the map) and 1.5× the map voxel (for registration); Gauss-Newton ICP on SE(3) against a voxel-hashed local map (at most 20 points per voxel, 27-voxel neighbour search, map cropped at the maximum range), with a Geman-McClure kernel and light Levenberg damping. The adaptive threshold follows KISS-ICP: σ is the RMS of the model deviation (prediction vs. result), the gate is 3σ and the kernel scale σ/3. No loop closure and no IMU.</li>
         <li><b>Residual.</b> Point-to-plane by default: normals come from PCA of map neighbours, and a correspondence whose neighbourhood is not planar (for example a single scan ring) is skipped. KISS-ICP itself uses point-to-point, which is offered as an option. On this simulated sensor point-to-point fails from the start: the scan rings on the smooth ground move with the car, matching them favours "no motion", and the estimate stays behind. This is a result of this simulator, not a statement about KISS-ICP on real data.</li>
         <li><b>Constraint ratio.</b> Smallest over largest eigenvalue of the translational information of the ICP Hessian, after marginalising the rotation (Schur complement). Near zero means some direction (shown in the car frame) is not fixed by the sweep.</li>
+        <li><b>Camera.</b> Rectified stereo pair with a KITTI-like geometry (1242×375 px, focal length 721 px, baseline 0.54 m, 10 Hz), global shutter, forward-looking, mounted at the LiDAR. It sees landmarks, not pixels: window corners on the Karlsruhe facades, and random points on other walls, the ground, trunks and canopies. Landmarks between 2 and 60 m that are not occluded are measured with Gaussian pixel noise, at most 5 per cell of an 18×5 image grid. Feature detection and matching are not simulated; a chosen share of matches is replaced by random ones. The texture is the same everywhere (also in the tunnel), and there is no blur, glare, darkness or moving traffic.</li>
+        <li><b>Visual odometry.</b> Frame to frame: features of the previous frame are triangulated from their disparity, and the 6-DoF motion is found by Gauss-Newton on the reprojection error in both current images (Huber kernel), inside a 3-point RANSAC. With fewer than 6 inliers the frame counts as lost and the last motion is kept. No keyframes, bundle adjustment or loop closure.</li>
       </ul>
 
       <h2>Things to try</h2>
       <ul>
-        <li><b>Karlsruhe (OpenStreetMap):</b> the straight streets of the city centre are corridors too, milder than the tunnel: the weakest direction is usually <i>forward</i>, and the constraint ratio drops near zero on a few stretches. With the defaults (seed 7, 1500 sweeps, 1.1 km, almost two laps) the ATE was 0.17 m; with <i>Deskew</i> off it was 1.3 m; with 16 channels, a 0.8° step and 0.05 m noise, 0.38 m; with point-to-point, 112 m. The car slows for corners here (lateral acceleration ≤ 1.5 m/s²), so the speed slider is an upper limit.</li>
-        <li><b>Long tunnel:</b> once both ends of the 220 m tunnel are out of range, the constraint ratio falls to zero along the forward axis and the estimate slides along the tunnel. The error stays after the exit, since nothing closes the loop. With the defaults (seed 7) it reaches about 43 m inside the tunnel and stays at about 41 m.</li>
-        <li><b>Deskewing:</b> at 18 m/s in the city, turning <i>Deskew</i> off raised the ATE from 0.56 m to 18 m in our run (1.3 km, seed 7).</li>
+        <li><b>Karlsruhe (OpenStreetMap):</b> the straight streets of the city centre are corridors too, milder than the tunnel: the weakest direction is usually <i>forward</i>, and the constraint ratio drops near zero on a few stretches. With the defaults (seed 7, 1500 sweeps, 1.1 km, almost two laps) the LiDAR ATE was 0.17 m; with <i>Deskew</i> off it was 1.3 m; with 16 channels, a 0.8° step and 0.05 m noise, 0.38 m; with point-to-point, 112 m.</li>
+        <li><b>Long tunnel:</b> once both ends of the 220 m tunnel are out of range, the constraint ratio falls to zero along the forward axis and the LiDAR estimate stops or slides along the tunnel. Nothing pulls it back, so how far it goes is mostly chance: over seeds 1 to 8 the error 283 m into the drive was between 132 m and 596 m (210 m for seed 7). VO, which has texture to look at here, had an ATE of 0.74 m over the whole drive (1500 sweeps, 1.1 km, seed 7), and 0.56 to 1.6 m for seeds 1 to 4.</li>
+        <li><b>LiDAR against VO:</b> wherever the LiDAR has structure it drifts less. ATE with the defaults (seed 7, 1500 sweeps, 1.1 km), LiDAR / VO: Karlsruhe 0.17 / 0.51 m, city block 0.17 / 3.1 m, park 0.13 / 1.7 m. VO in Karlsruhe varied from 0.44 to 0.91 m over seeds 1 to 4. The LiDAR matches against a local map, while this VO only chains frame-to-frame motions, so part of the gap is the algorithm and not the sensor.</li>
+        <li><b>Breaking VO</b> (Karlsruhe, same run): a 0.12 m baseline raised its ATE from 0.51 m to 4.3 m. With 30 % wrong matches it was 1.4 m, and 48 m with <i>RANSAC</i> off. Texture density 0.1 gave 9.4 m with 14 lost frames, and 0.06 gave 80 m with 44.</li>
+        <li><b>Deskewing:</b> at 18 m/s in the city, turning <i>Deskew</i> off raised the LiDAR ATE from 0.24 m to 6.4 m in our run (1.4 km, seed 7).</li>
         <li><b>Point-to-point:</b> switch the residual and watch the estimate stay behind the car (see above).</li>
         <li>Set 16 channels and a 1.6° azimuth step to see how sparse a cheap sensor is, then raise the noise.</li>
       </ul>
@@ -502,8 +529,7 @@ function buildOsm(d, rng) {
     `${c.skippedRelations} multipolygon buildings are left out. Trees, walls, fences and hedges come from the same extract; roads are drawn ` +
     `but are flat to the LiDAR. The loop (${Math.round(d.loopLength)} m) follows streets. ` +
     `Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL 1.0 (retrieved ${esc(d.retrieved)}).`;
-  // Real streets are narrow and turn sharply: slow down for curves and follow the line more tightly.
-  return { B, T, wps: d.loop, objs, polys, roads: d.roads, ground: [0.56, 0.58, 0.53], html, look: 5, curveSlow: true };
+  return { B, T, wps: d.loop, objs, polys, roads: d.roads, ground: [0.56, 0.58, 0.53], html };
 }
 const OSM_LOADING = {};
 function loadOsm(key) {
@@ -613,16 +639,16 @@ const ENVS = {
 };
 
 // ================================================================ params / state
-const DT = 0.1, SENSOR_H = 1.8, LOOK = 8, PATH_STEP = 0.5, MIN_R = 1.5, MAX_PER_VOXEL = 20;
+const DT = 0.1, SENSOR_H = 1.8, LOOK = 5, PATH_STEP = 0.5, MIN_R = 1.5, MAX_PER_VOXEL = 20;
 const CHAN = { 16: [-15, 15], 32: [-25, 15], 64: [-25, 3], 128: [-22.5, 22.5] };
 const P = {};
-const sliders = ['speed', 'rate', 'maxr', 'rnoise', 'voxel'];
+const sliders = ['speed', 'rate', 'maxr', 'rnoise', 'voxel', 'texture', 'pnoise', 'wrong', 'baseline'];
 function readParams() {
   for (const id of sliders) { const el = $(id); P[id] = parseFloat(el.value); el.parentElement.querySelector('output').textContent = el.value; }
   P.seed = Math.max(1, parseInt($('seed').value, 10) || 1);
   P.chan = parseInt($('chan').value, 10); P.hres = parseFloat($('hres').value);
   P.metric = $('metric').value; P.distort = $('distort').checked; P.deskew = $('deskew').checked;
-  P.adaptive = $('adaptive').checked; P.follow = $('follow').checked; P.env = $('env').value;
+  P.adaptive = $('adaptive').checked; P.ransac = $('ransac').checked; P.follow = $('follow').checked; P.env = $('env').value;
 }
 let S = null;
 
@@ -651,7 +677,7 @@ function reset() {
   S = { frame: 0, dist: 0 };
   S.world = env.build(makeRng(P.seed * 7919 + 1));
   S.path = densify(S.world.wps, PATH_STEP);
-  S.vcap = S.world.curveSlow ? curveSpeedCap(S.path) : null;
+  S.vcap = curveSpeedCap(S.path);
   const w0 = S.world.wps[0], w1 = S.world.wps[1];
   S.car = { x: w0[0], y: w0[1], yaw: Math.atan2(w1[1] - w0[1], w1[0] - w0[0]), idx: 0, w: 0 };
   S.gt = vehiclePose(S.car.x, S.car.y, S.car.yaw); S.gtPrev = S.gt;
@@ -659,6 +685,10 @@ function reset() {
   S.gtTraj = [S.gt.t];
   S.lo = { pose: S.gt, delta: Pose.I(), init: false, map: new Map(), sse: 0, num: 0, sigma: 2, traj: [S.gt.t],
     ratio: NaN, weak: '–', corr: 0, src: 0, nPts: 0, ms: 0, rayMs: 0, scanWorld: [] };
+  // The camera has its own random streams, so the LiDAR results do not depend on it.
+  S.vrng = makeRng(P.seed * 15485863 + 3);
+  S.vo = { pose: S.gt, M: Pose.I(), init: false, obs: new Map(), b: P.baseline, traj: [S.gt.t], lost: 0, nM: 0, nIn: 0, ms: 0, camMs: 0,
+    ...makeLandmarks(S.world, S.path, makeRng(P.seed * 32452843 + 5)) };
   S.err = [];
   if (S.world.html) $('scenario').innerHTML = S.world.html; else $('scenario').textContent = env.text;
   if (R3) R3.setStatic(S.world);
@@ -686,15 +716,15 @@ function curveSpeedCap(path) {
 function stepGT() {
   const c = S.car, n = S.path.length;
   let v = P.speed * (1 + 0.3 * Math.sin(2 * Math.PI * S.frame * DT / 20)) * Math.min(1, S.frame * DT / 3);
-  if (S.vcap) v = Math.min(v, S.vcap[c.idx]);
+  v = Math.min(v, S.vcap[c.idx]);
   let best = c.idx, bd = Infinity;
   for (let k = 0; k < 80; k++) {
     const i = (c.idx + k) % n, q = S.path[i], d = (q[0] - c.x) ** 2 + (q[1] - c.y) ** 2;
     if (d < bd) { bd = d; best = i; }
   }
   c.idx = best;
-  // OSM scenes look ahead less at low speed (tight corners) but at least 1.2 s ahead, which keeps the rate-limited steering stable.
-  const look = S.world.look ? Math.max(S.world.look, 1.2 * v) : LOOK;
+  // Looking at least 1.2 s ahead keeps the rate-limited steering stable; at low speed the look-ahead is short for tight corners.
+  const look = Math.max(LOOK, 1.2 * v);
   const la = S.path[(best + Math.round(look / PATH_STEP)) % n];
   const ld = Math.max(1, Math.hypot(la[0] - c.x, la[1] - c.y));
   const e = wrap(Math.atan2(la[1] - c.y, la[0] - c.x) - c.yaw);
@@ -708,19 +738,12 @@ function stepGT() {
   S.dist += norm(sub(S.gt.t, S.gtPrev.t));
 }
 
-// ================================================================ LiDAR sweep
-function lidarSweep() {
-  const t0 = performance.now();
-  const C = P.chan, K = Math.round(360 / P.hres), maxR = P.maxr;
-  const [e0, e1] = CHAN[C];
-  const elev = [], ce = [], se = [];
-  for (let c = 0; c < C; c++) { elev.push((e0 + (e1 - e0) * c / (C - 1)) * Math.PI / 180); ce.push(Math.cos(elev[c])); se.push(Math.sin(elev[c])); }
-  const rel = Pose.between(S.gtPrev, S.gt);
-  const travel = norm(rel.t) + 0.5;
+// ================================================================ ray casting
+// Returns cast(o, d): distance to the first surface within maxR, for origins within `travel` metres of o0.
+function makeCaster(o0, maxR, travel) {
   // Bin the objects by the azimuth interval they cover, seen from the sensor.
   // Each bin is sorted by a lower bound on the horizontal distance, so a ray stops testing once that bound passes its hit.
   const NB = 180, bins = Array.from({ length: NB }, () => []), all = [], near = new Float64Array(S.world.objs.length);
-  const o0 = S.gt.t;
   for (let i = 0; i < S.world.objs.length; i++) {
     const ob = S.world.objs[i], dx = ob.cx - o0[0], dy = ob.cy - o0[1], D = Math.hypot(dx, dy), br = ob.br + travel;
     if (D - br > maxR) continue;
@@ -733,6 +756,25 @@ function lidarSweep() {
   }
   for (const b of bins) b.sort((i, j) => near[i] - near[j]);
   const objs = S.world.objs, T = S.world.T;
+  return (o, d) => {
+    let t = T.raycast(o, d, maxR);
+    const dxy = Math.hypot(d[0], d[1]);
+    const list = dxy < 0.05 ? all : bins[Math.min(NB - 1, Math.floor((Math.atan2(d[1], d[0]) + Math.PI) / (2 * Math.PI) * NB))];
+    if (list === all) for (let j = 0; j < list.length; j++) { const ob = objs[list[j]]; t = HIT[ob.type](ob, o, d, t); }
+    else for (let j = 0; j < list.length && near[list[j]] <= t; j++) { const ob = objs[list[j]]; t = HIT[ob.type](ob, o, d, t); }
+    return t;
+  };
+}
+
+// ================================================================ LiDAR sweep
+function lidarSweep() {
+  const t0 = performance.now();
+  const C = P.chan, K = Math.round(360 / P.hres), maxR = P.maxr;
+  const [e0, e1] = CHAN[C];
+  const elev = [], ce = [], se = [];
+  for (let c = 0; c < C; c++) { elev.push((e0 + (e1 - e0) * c / (C - 1)) * Math.PI / 180); ce.push(Math.cos(elev[c])); se.push(Math.sin(elev[c])); }
+  const rel = Pose.between(S.gtPrev, S.gt);
+  const cast = makeCaster(S.gt.t, maxR, norm(rel.t) + 0.5);
   const pts = [], range = new Float32Array(C * K);
   for (let k = 0; k < K; k++) {
     const s = (k + 1) / K;
@@ -742,11 +784,7 @@ function lidarSweep() {
     for (let c = 0; c < C; c++) {
       const ds = [ce[c] * ca, ce[c] * sa, se[c]];
       const d = [R[0] * ds[0] + R[1] * ds[1] + R[2] * ds[2], R[3] * ds[0] + R[4] * ds[1] + R[5] * ds[2], R[6] * ds[0] + R[7] * ds[1] + R[8] * ds[2]];
-      let t = T.raycast(o, d, maxR);
-      const dxy = Math.hypot(d[0], d[1]);
-      const list = dxy < 0.05 ? all : bins[Math.min(NB - 1, Math.floor((Math.atan2(d[1], d[0]) + Math.PI) / (2 * Math.PI) * NB))];
-      if (list === all) for (let j = 0; j < list.length; j++) { const ob = objs[list[j]]; t = HIT[ob.type](ob, o, d, t); }
-      else for (let j = 0; j < list.length && near[list[j]] <= t; j++) { const ob = objs[list[j]]; t = HIT[ob.type](ob, o, d, t); }
+      const t = cast(o, d);
       if (!(t < maxR) || t < MIN_R) continue;
       const r = t + P.rnoise * S.rng.n();
       pts.push([r * ds[0], r * ds[1], r * ds[2], s]);
@@ -906,12 +944,172 @@ function lidarOdom(scan) {
   L.ms = 0.8 * L.ms + 0.2 * (performance.now() - t0);
 }
 
+// ================================================================ stereo visual odometry
+// Camera axes follow the car: x forward, y left, z up. The left camera sits at the LiDAR, the right one at y = −baseline.
+const CAM = { W: 1242, H: 375, f: 721, cx: 621, cy: 187.5, minD: 2, maxD: 60, cols: 18, rows: 5, perCell: 5 };
+const VO_CELL = 10;
+// Landmarks: window corners on OpenStreetMap facades, random points on other walls, the ground, trunks and canopies.
+// Each has a rank in [0, 1); the texture slider keeps those below it.
+function makeLandmarks(world, path, rng) {
+  const lms = [], grid = new Map(), T = world.T;
+  const near = (R) => {
+    const set = new Set(), k = Math.ceil(R / 5);
+    for (let i = 0; i < path.length; i += 8) {
+      const cx = Math.floor(path[i][0] / 5), cy = Math.floor(path[i][1] / 5);
+      for (let a = -k; a <= k; a++) for (let b = -k; b <= k; b++) if (a * a + b * b <= k * k) set.add(vkey(cx + a, cy + b, 0));
+    }
+    return set;
+  };
+  const cells40 = near(40), cells15 = near(15);
+  const put = (x, y, z) => {
+    if (!cells40.has(vkey(Math.floor(x / 5), Math.floor(y / 5), 0)) || z < T.h(x, y)) return;
+    const k = vkey(Math.floor(x / VO_CELL), Math.floor(y / VO_CELL), 0);
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(lms.length);
+    lms.push({ p: [x, y, z], r: rng.u() });
+  };
+  for (const o of world.objs) {
+    if (o.type === 'wall') {
+      // The same window grid the facade shader draws: u along the wall, storeys of 3.2 m.
+      const L = Math.hypot(o.ex, o.ey), ux = o.ex / L, uy = o.ey / L, u0 = o.ax * ux + o.ay * uy;
+      for (let m = Math.floor(u0 / 3.4); m <= (u0 + L) / 3.4; m++) for (const fu of [0.25, 0.75]) {
+        const s = (m + fu) * 3.4 - u0;
+        if (s < 0 || s > L) continue;
+        for (let q = 0; q < 4; q++) for (const fz of [0.32, 0.78]) { const z = (q + fz) * 3.2; if (z < o.z1) put(o.ax + s * ux, o.ay + s * uy, z); }
+      }
+    } else if (o.type === 'box') {
+      const zt = o.zc + o.hz, faces = [[1, 0, o.hx, o.hy], [-1, 0, o.hx, o.hy], [0, 1, o.hy, o.hx], [0, -1, o.hy, o.hx]];
+      const zb = Math.max(o.zc - o.hz, T.h(o.cx, o.cy) - 4), top = Math.min(zt, zb + 14);
+      for (const [fx, fy, h, w] of faces) {
+        const n = 0.35 * 2 * w * (top - zb);
+        for (let k = Math.floor(n + rng.u()); k > 0; k--) {
+          const a = (2 * rng.u() - 1) * w, lx = fx * h + (fy ? a : 0), ly = fy * h + (fx ? a : 0);
+          put(o.cx + o.c * lx - o.s * ly, o.cy + o.s * lx + o.c * ly, zb + rng.u() * (top - zb));
+        }
+      }
+    } else if (o.type === 'cyl') {
+      for (let k = 0; k < 6; k++) { const a = 2 * Math.PI * rng.u(); put(o.cx + o.r * Math.cos(a), o.cy + o.r * Math.sin(a), o.z0 + rng.u() * (o.z1 - o.z0)); }
+    } else {
+      for (let k = 0; k < 16; k++) {
+        const a = 2 * Math.PI * rng.u(), c = 2 * rng.u() - 1, q = Math.sqrt(1 - c * c);
+        put(o.cx + o.r * q * Math.cos(a), o.cy + o.r * q * Math.sin(a), o.cz + o.r * c);
+      }
+    }
+  }
+  for (const k of cells15) {
+    const iy = Math.floor(k / 40000) % 40000 - 20000, ix = Math.floor(k / 1.6e9) - 20000;
+    for (let j = 0; j < 4; j++) { const x = (ix + rng.u()) * 5, y = (iy + rng.u()) * 5; put(x, y, T.h(x, y)); }
+  }
+  return { lms, grid };
+}
+function camObserve() {
+  const V = S.vo, { R, t } = S.gt, Rt = tr(R), b = P.baseline, seen = [];
+  const cast = makeCaster(t, CAM.maxD + 1, 0), cells = new Uint8Array(CAM.cols * CAM.rows);
+  const cx = Math.floor(t[0] / VO_CELL), cy = Math.floor(t[1] / VO_CELL), k = Math.ceil(CAM.maxD / VO_CELL);
+  for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) {
+    for (const id of V.grid.get(vkey(cx + i, cy + j, 0)) || []) {
+      const lm = V.lms[id];
+      if (lm.r >= P.texture) continue;
+      const c = mv(Rt, sub(lm.p, t));
+      if (c[0] < CAM.minD || c[0] > CAM.maxD) continue;
+      const u = CAM.cx - CAM.f * c[1] / c[0], v = CAM.cy - CAM.f * c[2] / c[0], ur = u - CAM.f * b / c[0];
+      if (ur < 0 || u >= CAM.W || v < 0 || v >= CAM.H) continue;
+      seen.push([V.obs.has(id) ? 0 : 1, lm.r, id, u, v, ur, c[0]]);
+    }
+  }
+  // Bucketing: at most perCell features per image cell, tracked ones first; occlusion is only tested for those.
+  seen.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const obs = new Map(), nz = () => P.pnoise * S.vrng.n();
+  for (const [, , id, u, v, ur, x] of seen) {
+    const cell = Math.floor(v / CAM.H * CAM.rows) * CAM.cols + Math.floor(u / CAM.W * CAM.cols);
+    if (cells[cell] >= CAM.perCell) continue;
+    const e = sub(V.lms[id].p, t), D = norm(e);
+    if (cast(t, mul(e, 1 / D)) < D - 0.3) continue;
+    cells[cell]++;
+    obs.set(id, { z: [u + nz(), v + nz(), ur + nz()], x, st: 0 });
+  }
+  return obs;
+}
+// Residual of one match: point X of the previous frame, moved by M, against the current (u, v, uRight).
+function voResidual(M, m, b) {
+  const X = Pose.apply(M, m.X);
+  if (X[0] < 0.5) return null;
+  const f = CAM.f / X[0];
+  return { X, f, r: [CAM.cx - f * X[1] - m.z[0], CAM.cy - f * X[2] - m.z[1], CAM.cx - f * (X[1] + b) - m.z[2]] };
+}
+function voSolve(M0, ms, iters) {
+  let M = M0;
+  const b = P.baseline;
+  for (let it = 0; it < iters; it++) {
+    const H = new Float64Array(36), g = new Float64Array(6);
+    for (const m of ms) {
+      const e = voResidual(M, m, b);
+      if (!e) continue;
+      const { X, f, r } = e, n = norm(r), w = n > 1.5 ? 1.5 / n : 1;
+      const du = [[f * X[1] / X[0], -f, 0], [f * X[2] / X[0], 0, -f], [f * (X[1] + b) / X[0], -f, 0]];
+      for (let q = 0; q < 3; q++) {
+        const a = du[q], J = [a[0], a[1], a[2], ...cross(X, a)];
+        for (let i = 0; i < 6; i++) { g[i] -= w * J[i] * r[q]; for (let j = 0; j < 6; j++) H[i * 6 + j] += w * J[i] * J[j]; }
+      }
+    }
+    const dx = solveN(H, g, 6);
+    if (!dx || !dx.every(Number.isFinite) || Math.hypot(dx[0], dx[1], dx[2]) > 20) return null;
+    const dR = expSO3([dx[3], dx[4], dx[5]]);
+    M = { R: orthonormalize(mm(dR, M.R)), t: add(mv(dR, M.t), [dx[0], dx[1], dx[2]]) };
+    if (Math.hypot(...dx) < 1e-6) break;
+  }
+  return M;
+}
+function visualOdom() {
+  const V = S.vo, t0 = performance.now(), b = P.baseline;
+  const obs = camObserve();
+  V.camMs = 0.8 * V.camMs + 0.2 * (performance.now() - t0);
+  const t1 = performance.now(), ms = [], rng = S.vrng;
+  for (const [id, o] of obs) {
+    const q = V.obs.get(id);
+    if (!q) continue;
+    const disp = q.z[0] - q.z[2];
+    if (disp < 1) continue;
+    const x = CAM.f * V.b / disp, X = [x, -(q.z[0] - CAM.cx) * x / CAM.f, -(q.z[1] - CAM.cy) * x / CAM.f];
+    // A wrong match lands anywhere in the image, at a random depth. The stored observation stays right.
+    let z = o.z;
+    if (rng.u() < P.wrong) { const u = rng.u() * CAM.W; z = [u, rng.u() * CAM.H, u - CAM.f * b / (4 + 40 * rng.u())]; }
+    ms.push({ X, z, o });
+  }
+  const inl = (M) => ms.filter((m) => { const e = voResidual(M, m, b); return e && norm(e.r) < 3 + 3 * P.pnoise; });
+  let M = null, set = ms;
+  if (V.init && ms.length >= 6) {
+    if (P.ransac) {
+      set = [];
+      for (let it = 0, need = 100; it < need; it++) {
+        const pick = new Set(); while (pick.size < 3) pick.add(Math.floor(rng.u() * ms.length));
+        const H = voSolve(V.M, [...pick].map((i) => ms[i]), 4);
+        if (!H) continue;
+        const s = inl(H);
+        if (s.length > set.length) { set = s; need = Math.min(100, Math.max(8, Math.ceil(Math.log(0.001) / Math.log(1 - (s.length / ms.length) ** 3 + 1e-9)))); }
+      }
+    }
+    if (set.length >= 6) M = voSolve(V.M, set, 10);
+    if (M && P.ransac) { set = inl(M); M = set.length >= 6 ? voSolve(M, set, 10) : null; }
+  }
+  if (V.init) {
+    if (M) V.M = M; else { V.lost++; set = []; } // no estimate: keep the last motion
+    V.pose = Pose.compose(V.pose, Pose.inv(V.M));
+  }
+  for (const m of ms) m.o.st = 2;
+  for (const m of set) m.o.st = 1;
+  V.init = true; V.obs = obs; V.b = b; V.nM = ms.length; V.nIn = set.length;
+  V.traj.push(V.pose.t);
+  V.ms = 0.8 * V.ms + 0.2 * (performance.now() - t1);
+}
+
 function step() {
   if (S.frame > 0) stepGT();
   S.gtTraj.push(S.gt.t);
   lidarOdom(lidarSweep());
+  visualOdom();
   const e = sub(S.lo.pose.t, S.gt.t);
-  S.err.push([S.dist, norm(e), Math.abs(e[2])]);
+  S.err.push([S.dist, norm(e), Math.abs(e[2]), norm(sub(S.vo.pose.t, S.gt.t))]);
   S.frame++;
 }
 
@@ -1015,8 +1213,37 @@ function makeRenderer(cv) {
     if (data) gl.bufferData(gl.ARRAY_BUFFER, data, usage);
     gl.enableVertexAttribArray(prg.a[name]); gl.vertexAttribPointer(prg.a[name], 3, gl.FLOAT, false, 0, 0);
   };
+  const drawMesh = (mvp, eye, bg, fog0, fogR) => {
+    // static meshes
+    gl.useProgram(mesh.p);
+    gl.uniformMatrix4fv(mesh.u.mvp, false, mvp); gl.uniform3fv(mesh.u.eye, eye);
+    const Ld = [0.35, 0.25, 0.9], ll = norm(Ld); gl.uniform3fv(mesh.u.L, Ld.map((x) => x / ll));
+    gl.uniform3fv(mesh.u.bg, bg); gl.uniform1f(mesh.u.alpha, 1);
+    gl.uniform1f(mesh.u.fog0, fog0); gl.uniform1f(mesh.u.fogR, fogR);
+    bind(mesh, 'p', st.mesh.p); bind(mesh, 'n', st.mesh.n); bind(mesh, 'c', st.mesh.c); bindF(st.mesh.f);
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, st.mesh.count);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.disableVertexAttribArray(mesh.a.n); gl.disableVertexAttribArray(mesh.a.f);
+  };
   const R3 = {
     gl,
+    // The scene from the car's left camera, drawn into a corner of the canvas and copied to a 2D context.
+    camera(pose, ctx, W, H) {
+      const w = Math.min(cv.width, Math.round(W)), h = Math.min(cv.height, Math.round(w * CAM.H / CAM.W));
+      const bg = [0.80, 0.87, 0.94];
+      gl.viewport(0, 0, w, h); gl.clearColor(...bg, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+      const fwd = [pose.R[0], pose.R[3], pose.R[6]], up = [pose.R[2], pose.R[5], pose.R[8]];
+      const mvp = m4.mul(m4.persp(2 * Math.atan(CAM.H / 2 / CAM.f), CAM.W / CAM.H, 0.3, 1000), m4.lookAt(pose.t, add(pose.t, fwd), up));
+      drawMesh(mvp, pose.t, bg, 60, 300);
+      if (st.ghost.count) {
+        gl.useProgram(mesh.p);
+        bind(mesh, 'p', st.ghost.p); bind(mesh, 'n', st.ghost.n); bind(mesh, 'c', st.ghost.c); bindF(st.ghost.f);
+        gl.drawArrays(gl.TRIANGLES, 0, st.ghost.count);
+        gl.disableVertexAttribArray(mesh.a.n); gl.disableVertexAttribArray(mesh.a.f);
+      }
+      ctx.drawImage(cv, 0, cv.height - h, w, h, 0, 0, W, H);
+    },
     setStatic(world) {
       const solid = { P: [], N: [], C: [], F: [] }, ghost = { P: [], N: [], C: [], F: [] };
       let P_ = solid.P, N_ = solid.N, C_ = solid.C, F_ = solid.F, fac = 0;
@@ -1102,17 +1329,7 @@ function makeRenderer(cv) {
       gl.enable(gl.DEPTH_TEST);
       const eye = add(cam.target, mul([Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.cos(cam.pitch) * Math.sin(cam.yaw), Math.sin(cam.pitch)], cam.dist));
       const mvp = m4.mul(m4.persp(0.9, W / H, 0.5, 3000), m4.lookAt(eye, cam.target, [0, 0, 1]));
-      // static meshes
-      gl.useProgram(mesh.p);
-      gl.uniformMatrix4fv(mesh.u.mvp, false, mvp); gl.uniform3fv(mesh.u.eye, eye);
-      const Ld = [0.35, 0.25, 0.9], ll = norm(Ld); gl.uniform3fv(mesh.u.L, Ld.map((x) => x / ll));
-      gl.uniform3fv(mesh.u.bg, bg); gl.uniform1f(mesh.u.alpha, 1);
-      gl.uniform1f(mesh.u.fog0, Math.max(60, cam.dist)); gl.uniform1f(mesh.u.fogR, Math.max(400, 4 * cam.dist));
-      bind(mesh, 'p', st.mesh.p); bind(mesh, 'n', st.mesh.n); bind(mesh, 'c', st.mesh.c); bindF(st.mesh.f);
-      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1);
-      gl.drawArrays(gl.TRIANGLES, 0, st.mesh.count);
-      gl.disable(gl.POLYGON_OFFSET_FILL);
-      gl.disableVertexAttribArray(mesh.a.n); gl.disableVertexAttribArray(mesh.a.f);
+      drawMesh(mvp, eye, bg, Math.max(60, cam.dist), Math.max(400, 4 * cam.dist));
       // dynamic points and lines
       gl.useProgram(pt.p);
       gl.uniformMatrix4fv(pt.u.mvp, false, mvp);
@@ -1195,6 +1412,16 @@ function drawRange() {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(off, 0, 0, W, H);
 }
+function drawCam() {
+  const cv = $('cam'), ctx = cv.getContext('2d'), [W, H, dpr] = fit2d(cv), k = W / CAM.W;
+  ctx.clearRect(0, 0, W, H);
+  if (R3 && R3.gl.canvas.width > 1) R3.camera(S.gt, ctx, W, H);
+  const col = [css('--muted'), css('--ok'), css('--bad')];
+  for (const o of S.vo.obs.values()) {
+    ctx.fillStyle = col[o.st];
+    ctx.beginPath(); ctx.arc(o.z[0] * k, o.z[1] * k, 1.7 * dpr, 0, 7); ctx.fill();
+  }
+}
 function drawErr() {
   const cv = $('err'), ctx = cv.getContext('2d');
   const [W, H, dpr] = fit2d(cv);
@@ -1202,7 +1429,7 @@ function drawErr() {
   const L = 36 * dpr, Bm = 18 * dpr, T = 8 * dpr, R = 8 * dpr, e = S.err;
   const xmax = Math.max(50, e.length ? e[e.length - 1][0] : 50);
   let ymax = 0.5;
-  for (const r of e) ymax = Math.max(ymax, r[1]);
+  for (const r of e) ymax = Math.max(ymax, r[1], r[3]);
   ymax *= 1.1;
   const X = (x) => L + (W - L - R) * x / xmax, Y = (y) => H - Bm - (H - Bm - T) * y / ymax;
   ctx.strokeStyle = css('--line'); ctx.fillStyle = css('--muted'); ctx.lineWidth = 1; ctx.font = `${10 * dpr}px sans-serif`;
@@ -1212,21 +1439,27 @@ function drawErr() {
     ctx.fillText(`${y.toFixed(y < 3 ? 1 : 0)} m`, 2 * dpr, Y(y) + 3 * dpr);
   }
   ctx.fillText(`${xmax.toFixed(0)} m`, W - R - 34 * dpr, H - 4 * dpr);
-  const plot = (i, col) => {
-    ctx.strokeStyle = col; ctx.lineWidth = 1.8 * dpr; ctx.beginPath();
+  const plot = (i, col, dash) => {
+    ctx.setLineDash(dash ? [4 * dpr, 3 * dpr] : []); ctx.strokeStyle = col; ctx.lineWidth = 1.8 * dpr; ctx.beginPath();
     e.forEach((r, k) => (k ? ctx.lineTo(X(r[0]), Y(r[i])) : ctx.moveTo(X(r[0]), Y(r[i]))));
-    ctx.stroke();
+    ctx.stroke(); ctx.setLineDash([]);
   };
-  plot(2, css('--zerr')); plot(1, css('--est'));
+  plot(2, css('--est'), true); plot(3, css('--vo')); plot(1, css('--est'));
 }
 function updateStats() {
-  const L = S.lo, n = S.err.length, last = S.err[n - 1];
-  const rmse = Math.sqrt(S.err.reduce((a, r) => a + r[1] * r[1], 0) / Math.max(1, n));
-  $('ate').textContent = `${rmse.toFixed(2)} m`;
-  $('drift').textContent = S.dist > 5 ? `${(100 * last[1] / S.dist).toFixed(2)} %` : '–';
-  $('zerr').textContent = `${(L.pose.t[2] - S.gt.t[2]).toFixed(2)} m`;
-  const a = ypr(L.pose.R), b = ypr(S.gt.R), deg = (x) => (wrap(x) * 180 / Math.PI).toFixed(2);
-  $('rerr').textContent = `${deg(a[0] - b[0])}° / ${deg(a[1] - b[1])}° / ${deg(a[2] - b[2])}°`;
+  const L = S.lo, V = S.vo, n = S.err.length, last = S.err[n - 1];
+  const b = ypr(S.gt.R), deg = (x) => (wrap(x) * 180 / Math.PI).toFixed(2);
+  for (const [pre, i, pose] of [['', 1, L.pose], ['v-', 3, V.pose]]) {
+    const rmse = Math.sqrt(S.err.reduce((a, r) => a + r[i] * r[i], 0) / Math.max(1, n)), a = ypr(pose.R);
+    $(pre + 'ate').textContent = `${rmse.toFixed(2)} m`;
+    $(pre + 'drift').textContent = S.dist > 5 ? `${(100 * last[i] / S.dist).toFixed(2)} %` : '–';
+    $(pre + 'zerr').textContent = `${(pose.t[2] - S.gt.t[2]).toFixed(2)} m`;
+    ['yaw', 'pitch', 'roll'].forEach((id, k) => { $(pre + id).textContent = `${deg(a[k] - b[k])}°`; });
+  }
+  $('v-ms').textContent = `${V.camMs.toFixed(0)} / ${V.ms.toFixed(0)}`;
+  $('v-inl').textContent = `${V.nIn}/${V.nM}`; $('v-lost').textContent = V.lost;
+  $('v-meter').style.width = `${V.nM ? 100 * V.nIn / V.nM : 0}%`;
+  $('v-meter').style.background = V.nIn < 20 ? css('--bad') : css('--ok');
   $('npts').textContent = `${L.nPts} → ${L.src}`;
   $('ms').textContent = `${L.rayMs.toFixed(0)} / ${L.ms.toFixed(0)}`;
   $('dist').textContent = S.dist.toFixed(0); $('frame').textContent = S.frame;
@@ -1246,6 +1479,7 @@ function draw() {
   if (!S) return;
   if (R3) {
     if (P.follow) cam.target = S.gt.t.slice();
+    drawCam(); // before the main view, which reuses the same WebGL canvas
     const L = S.lo, layers = [];
     // local map
     let n = 0;
@@ -1264,10 +1498,11 @@ function draw() {
       layers.push({ p, c, mode: 'lines' });
     };
     line(S.gtTraj, hexToRgb(css('--gt')));
+    line(S.vo.traj, hexToRgb(css('--vo')));
     line(L.traj, hexToRgb(css('--est')));
     // sensor markers
     const mk = (t, col) => layers.push({ p: new Float32Array(t), c: new Float32Array(col), size: 9, round: true });
-    mk(S.gt.t, hexToRgb(css('--gt'))); mk(L.pose.t, hexToRgb(css('--est')));
+    mk(S.gt.t, hexToRgb(css('--gt'))); mk(S.vo.pose.t, hexToRgb(css('--vo'))); mk(L.pose.t, hexToRgb(css('--est')));
     R3.draw(cam, layers);
   }
   drawRange(); drawErr(); updateStats();

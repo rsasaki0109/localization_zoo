@@ -8,14 +8,12 @@
     <style>
       :root {
         --bg: #ffffff; --fg: #1a1a1a; --muted: #6b6b6b; --line: #e4e4e4;
-        --soft: #f5f5f4; --accent: #0b6bcb; --ok: #2b8a3e; --bad: #c92a2a;
-        --view: #e9ecef; --gt: #1a1a1a; --est: #0b6bcb; --vo: #d9480f;
+        --soft: #f5f5f4; --accent: #0b6bcb; --ok: #2b8a3e; --bad: #c92a2a; --gt: #1a1a1a; --est: #0b6bcb; --vo: #d9480f;
       }
       @media (prefers-color-scheme: dark) {
         :root {
           --bg: #121212; --fg: #e8e8e8; --muted: #9a9a9a; --line: #2c2c2c;
-          --soft: #1c1c1c; --accent: #6cb2ff; --ok: #69db7c; --bad: #ff6b6b;
-          --view: #16181c; --gt: #f1f3f5; --est: #6cb2ff; --vo: #ff8a4c;
+          --soft: #1c1c1c; --accent: #6cb2ff; --ok: #69db7c; --bad: #ff6b6b; --gt: #f1f3f5; --est: #6cb2ff; --vo: #ff8a4c;
         }
       }
       * { box-sizing: border-box; }
@@ -33,9 +31,10 @@
       .crumbs { display: flex; gap: 16px; flex-wrap: wrap; }
       .layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 18px; margin-top: 16px; }
       @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
-      .panel { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: var(--bg); }
+      .layout > * { min-width: 0; }
+      .panel { min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: var(--bg); }
       canvas { display: block; width: 100%; border-radius: 6px; }
-      #view { aspect-ratio: 16 / 11; background: var(--view); touch-action: none; cursor: grab; }
+      #view { aspect-ratio: 16 / 11; background: #ccdef0; touch-action: none; cursor: grab; }
       #view:active { cursor: grabbing; }
       #range { aspect-ratio: 900 / 128; background: #000; image-rendering: pixelated; }
       #cam { aspect-ratio: 1242 / 375; background: var(--soft); }
@@ -58,12 +57,12 @@
       label.check { font-size: 0.86rem; display: flex; gap: 6px; align-items: center; }
       table { width: 100%; border-collapse: collapse; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
       th, td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
-      th:first-child, td:first-child { text-align: left; }
+      th:first-child, td:first-child { text-align: left; white-space: normal; }
       thead th { color: var(--muted); font-weight: 500; }
       .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
       .meter { height: 8px; background: var(--soft); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
       .meter > div { height: 100%; background: var(--ok); width: 0; }
-      .grid3 { display: grid; grid-template-columns: 11em 1fr 7.6em; gap: 8px; align-items: center; font-size: 0.82rem; margin-top: 8px; }
+      .grid3 { display: grid; grid-template-columns: minmax(0, 11em) minmax(20px, 1fr) 7.6em; gap: 8px; align-items: center; font-size: 0.82rem; margin-top: 8px; }
       .grid3 > :nth-child(3n) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
       .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
       .ramp { display: inline-block; width: 40px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px;
@@ -107,6 +106,8 @@
               <option value="karlsruhe">Karlsruhe (OpenStreetMap)</option>
             </select>
             <label class="check"><input id="follow" type="checkbox" checked> Follow car</label>
+            <label class="check"><input id="showscan" type="checkbox" checked> LiDAR points</label>
+            <label class="check"><input id="showmap" type="checkbox"> Local map</label>
             <button id="overview" type="button">Overview</button>
           </div>
           <div class="legend">
@@ -116,7 +117,7 @@
             <span><span class="ramp"></span>Current sweep (height, placed with the estimate)</span>
             <span><span class="sw" style="background:#8a8f98"></span>Local map</span>
           </div>
-          <p class="note" style="margin-top:4px">Drag to orbit, wheel or pinch to zoom.</p>
+          <p class="note" style="margin-top:4px">Drag to orbit, wheel or pinch to zoom. Whatever hides the car from the viewer is cut away.</p>
           <div id="scenario" class="scenario"></div>
           <h3 style="margin-top:10px">Left camera and matched features</h3>
           <canvas id="cam" aria-label="View of the left camera with the matched features"></canvas>
@@ -213,13 +214,13 @@
 
       <h2>What is simulated</h2>
       <ul>
-        <li><b>Scene.</b> A terrain height field and oriented boxes, vertical cylinders and spheres (buildings, cars, poles, tree trunks and canopies, rocks, the tunnel). The Karlsruhe scene is built from an OpenStreetMap extract instead: building footprints extruded to their tagged height (or level count × 3.2 m, or an assumed 4 levels), walls and fences as thin boxes, trees from mapped tree positions, and the loop along mapped streets. The ground there is flat, which the real area nearly is. The extract and the conversion command are in <a href="https://github.com/rsasaki0109/localization_zoo/blob/main/evaluation/scripts/build_lidar3d_osm_scene.py">build_lidar3d_osm_scene.py</a>.</li>
+        <li><b>Scene.</b> Buildings with pitched or flat roofs, windows, doors, shop fronts, balconies and awnings; cars; trees; street lamps, signs, benches and other street furniture, all generated by code in <a href="https://github.com/rsasaki0109/localization_zoo/blob/main/docs/simulator/scene3d.js">scene3d.js</a>. The LiDAR and the occlusion test see a simpler version of each model (a car is two boxes, a tree crown seven or eight spheres, a building its walls and roof planes), so a point can lie a few tens of centimetres off the drawn surface; chimneys, dormers, wheels and window recesses are only drawn. In the Karlsruhe scene the building footprints, heights, streets, trees and walls come from an OpenStreetMap extract: footprints are extruded to their tagged height (or level count × 3.2 m, or an assumed 4 levels). Roof shapes, facades, colours, parked cars and street furniture there are invented and do not show the real street. The ground is flat, which the real area nearly is. The extract and the conversion command are in <a href="https://github.com/rsasaki0109/localization_zoo/blob/main/evaluation/scripts/build_lidar3d_osm_scene.py">build_lidar3d_osm_scene.py</a>.</li>
         <li><b>Motion.</b> 10 Hz. The car starts from standstill and follows the loop with pure pursuit (yaw acceleration limited to 0.6 rad/s²), its speed swinging ±30 % around the slider value over 20 s. It slows for corners (lateral acceleration ≤ 1.5 m/s²), so the slider is an upper limit there. It sits on the terrain, so it climbs, pitches and rolls. The sensor is 1.8 m above the ground.</li>
         <li><b>LiDAR.</b> Uniformly spaced channels over the stated vertical field of view (a simplification: real sensors space them unevenly), one full turn per sweep, Gaussian range noise, returns under 1.5 m dropped. With the rolling sweep on, each azimuth column is cast from the pose at its own time but reported in the end-of-sweep frame, as a driver does.</li>
         <li><b>Odometry.</b> Constant-velocity prediction; optional deskewing with that prediction; voxel downsampling to half the map voxel (for the map) and 1.5× the map voxel (for registration); Gauss-Newton ICP on SE(3) against a voxel-hashed local map (at most 20 points per voxel, 27-voxel neighbour search, map cropped at the maximum range), with a Geman-McClure kernel and light Levenberg damping. The adaptive threshold follows KISS-ICP: σ is the RMS of the model deviation (prediction vs. result), the gate is 3σ and the kernel scale σ/3. No loop closure and no IMU.</li>
         <li><b>Residual.</b> Point-to-plane by default: normals come from PCA of map neighbours, and a correspondence whose neighbourhood is not planar (for example a single scan ring) is skipped. KISS-ICP itself uses point-to-point, which is offered as an option. On this simulated sensor point-to-point fails from the start: the scan rings on the smooth ground move with the car, matching them favours "no motion", and the estimate stays behind. This is a result of this simulator, not a statement about KISS-ICP on real data.</li>
         <li><b>Constraint ratio.</b> Smallest over largest eigenvalue of the translational information of the ICP Hessian, after marginalising the rotation (Schur complement). Near zero means some direction (shown in the car frame) is not fixed by the sweep.</li>
-        <li><b>Camera.</b> Rectified stereo pair with a KITTI-like geometry (1242×375 px, focal length 721 px, baseline 0.54 m, 10 Hz), global shutter, forward-looking, mounted at the LiDAR. It sees landmarks, not pixels: window corners on the Karlsruhe facades, and random points on other walls, the ground, trunks and canopies. Landmarks between 2 and 60 m that are not occluded are measured with Gaussian pixel noise, at most 5 per cell of an 18×5 image grid. Feature detection and matching are not simulated; a chosen share of matches is replaced by random ones. The texture is the same everywhere (also in the tunnel), and there is no blur, glare, darkness or moving traffic.</li>
+        <li><b>Camera.</b> Rectified stereo pair with a KITTI-like geometry (1242×375 px, focal length 721 px, baseline 0.54 m, 10 Hz), global shutter, forward-looking, mounted at the LiDAR. It sees landmarks, not pixels: window corners on the facades, and random points on cars, street furniture, the ground, trunks and canopies. Landmarks between 2 and 60 m that are not occluded are measured with Gaussian pixel noise, at most 5 per cell of an 18×5 image grid. Feature detection and matching are not simulated; a chosen share of matches is replaced by random ones. The texture is the same everywhere (also in the tunnel), and there is no blur, glare, darkness or moving traffic.</li>
         <li><b>Visual odometry.</b> Frame to frame: features of the previous frame are triangulated from their disparity, and the 6-DoF motion is found by Gauss-Newton on the reprojection error in both current images (Huber kernel), inside a 3-point RANSAC. With fewer than 6 inliers the frame counts as lost and the last motion is kept. No keyframes, bundle adjustment or loop closure.</li>
       </ul>
 
@@ -233,9 +234,10 @@
         <li><b>Point-to-point:</b> switch the residual and watch the estimate stay behind the car (see above).</li>
         <li>Set 16 channels and a 1.6° azimuth step to see how sparse a cheap sensor is, then raise the noise.</li>
       </ul>
-      <p class="note">Source: <a href="https://github.com/rsasaki0109/localization_zoo/blob/main/docs/simulator/lidar3d.html">docs/simulator/lidar3d.html</a>, a single file with no dependencies (WebGL 1).</p>
+      <p class="note">Source: <a href="https://github.com/rsasaki0109/localization_zoo/blob/main/docs/simulator/lidar3d.html">docs/simulator/lidar3d.html</a>, together with scene3d.js and no other dependencies (WebGL 1).</p>
     </main>
 
+    <script src="scene3d.js"></script>
     <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -465,7 +467,7 @@ function hitWall(w, o, d, best) {
   const z = o[2] + d[2] * t;
   return z >= w.z0 && z <= w.z1 ? t : best;
 }
-const HIT = { box: hitBox, cyl: hitCyl, sph: hitSph, wall: hitWall };
+const HIT = { box: hitBox, cyl: hitCyl, sph: hitSph, wall: hitWall, tri: hitTri, cone: hitCone };
 
 // ================================================================ scenes
 const COL = {
@@ -487,12 +489,6 @@ function distToPath(x, y, w) {
   }
   return best;
 }
-function addTree(objs, T, x, y, rng) {
-  const z = T.h(x, y), h = 2.5 + rng.u() * 2, r = 1.6 + rng.u() * 1.6;
-  objs.push(mkCyl(x, y, 0.2 + rng.u() * 0.15, z - 0.5, z + h, COL.trunk));
-  objs.push(mkSph(x, y, z + h + r * 0.6, r, COL.canopy));
-}
-
 // ---------------------------------------------------------------- OpenStreetMap scenes
 // Data files under data/ are made by evaluation/scripts/build_lidar3d_osm_scene.py and loaded on demand.
 const ROAD_W = { secondary: 12, tertiary: 10, residential: 7, living_street: 6, unclassified: 6, service: 4,
@@ -501,35 +497,74 @@ const DRIVE_K = new Set(['secondary', 'tertiary', 'residential', 'living_street'
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const area2 = (p) => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q[0] * r[1] - r[0] * q[1]; } return a; };
 function buildOsm(d, rng) {
-  const B = d.bounds.slice(), objs = [], polys = [];
-  const grow = (x, y) => { B[0] = Math.min(B[0], x - 10); B[1] = Math.min(B[1], y - 10); B[2] = Math.max(B[2], x + 10); B[3] = Math.max(B[3], y + 10); };
-  for (const b of d.buildings) {
-    // Buildings are at least 2.5 m tall, so the sensor (1.8 m) never looks onto a roof and walls suffice for ray casting.
-    const h = Math.max(2.5, b.h), p = area2(b.p) < 0 ? b.p.slice().reverse() : b.p;
-    const shade = 0.92 + 0.12 * rng.u();
-    const roof = rng.u() < 0.7 ? [0.60, 0.33, 0.26] : [0.42, 0.43, 0.46];
-    polys.push({ p, z0: -0.5, z1: h, col: (b.a ? COL.assumed : COL.tagged).map((c) => c * shade), roof: roof.map((c) => c * (0.9 + 0.15 * rng.u())) });
-    for (let i = 0; i < p.length; i++) {
-      const a = p[i], c = p[(i + 1) % p.length], ex = c[0] - a[0], ey = c[1] - a[1];
-      grow(a[0], a[1]);
-      objs.push({ type: 'wall', ax: a[0], ay: a[1], ex, ey, z0: -0.5, z1: h, cx: a[0] + ex / 2, cy: a[1] + ey / 2, br: Math.hypot(ex, ey) / 2 });
+  const B = d.bounds.slice(), objs = [], w = { objs, models: [], wps: d.loop };
+  // Decoration draws from its own stream.
+  const rd = makeRng(Math.floor(rng.u() * 2 ** 31));
+  const bl = d.buildings.map((b) => ({ p: area2(b.p) < 0 ? b.p.slice().reverse() : b.p, h: Math.max(2.5, b.h) }));
+  for (const b of bl) {
+    b.bb = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, y] of b.p) { b.bb = [Math.min(b.bb[0], x), Math.min(b.bb[1], y), Math.max(b.bb[2], x), Math.max(b.bb[3], y)]; }
+    B[0] = Math.min(B[0], b.bb[0] - 10); B[1] = Math.min(B[1], b.bb[1] - 10); B[2] = Math.max(B[2], b.bb[2] + 10); B[3] = Math.max(B[3], b.bb[3] + 10);
+  }
+  // Building edges in 10 m cells, for party walls and clearances.
+  const cells = new Map(), key = (x, y) => vkey(Math.floor(x / 10), Math.floor(y / 10), 0);
+  bl.forEach((b, bi) => b.p.forEach((a, i) => {
+    const c = b.p[(i + 1) % b.p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), seen = new Set();
+    for (let k = 0, m = Math.ceil(L / 3) + 1; k <= m; k++) seen.add(key(a[0] + (c[0] - a[0]) * k / m, a[1] + (c[1] - a[1]) * k / m));
+    for (const q of seen) { if (!cells.has(q)) cells.set(q, []); cells.get(q).push([a, c, bi]); }
+  }));
+  const wallDist = (x, y, skip = -1) => {
+    let m = Infinity;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [a, c, bi] of cells.get(key(x + 10 * i, y + 10 * j)) || []) {
+      if (bi === skip) continue;
+      const ex = c[0] - a[0], ey = c[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / (ex * ex + ey * ey + 1e-9)));
+      m = Math.min(m, Math.hypot(x - a[0] - t * ex, y - a[1] - t * ey));
     }
-  }
-  for (const w of d.barriers) for (let i = 0; i + 1 < w.p.length; i++) {
-    const a = w.p[i], c = w.p[i + 1], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
+    return m;
+  };
+  const inBuilding = (x, y) => bl.some((b) => x > b.bb[0] && x < b.bb[2] && y > b.bb[1] && y < b.bb[3] && inPoly(x, y, b.p));
+  bl.forEach((b, bi) => {
+    const dl = Math.min(...b.p.map(([x, y]) => distToPath(x, y, d.loop)));
+    const shared = b.p.map((a, i) => { const c = b.p[(i + 1) % b.p.length]; return wallDist((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, bi) < 0.4; });
+    addBuilding(w, b.p, 0, b.h, rd, { shared, near: dl < 60, roofHit: dl < 130, free: (x, y) => !inBuilding(x, y) });
+  });
+  for (const f of d.barriers) for (let i = 0; i + 1 < f.p.length; i++) {
+    const a = f.p[i], c = f.p[i + 1], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
     if (L < 0.05) continue;
-    const hedge = w.h <= 1.2;
-    objs.push(mkBox((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, -0.2, L, hedge ? 0.8 : 0.3, w.h + 0.2, Math.atan2(c[1] - a[1], c[0] - a[0]), hedge ? COL.hedge : COL.barrier));
+    const hedge = f.h <= 1.2;
+    objs.push(mkBox((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, -0.2, L, hedge ? 0.8 : 0.3, f.h + 0.2, Math.atan2(c[1] - a[1], c[0] - a[0]), hedge ? COL.hedge : COL.barrier));
   }
-  const T = new Terrain(() => 0, B, 8);
-  for (const [x, y] of d.trees) if (distToPath(x, y, d.loop) > 2.5) addTree(objs, T, x, y, rng);
+  const T = w.T = new Terrain(() => 0, B, 8), taken = [];
+  for (const [x, y] of d.trees) if (distToPath(x, y, d.loop) > 2.5) { addTree(w, x, y, rng); taken.push([x, y, 0.7]); }
+  furnish(w, d.roads.filter((r) => DRIVE_K.has(r.k)).map((r) => ({ p: r.p, hw: ROAD_W[r.k] / 2, lane: ROAD_W[r.k] >= 6 })), rd, { near: 60, inBuilding, wallDist, taken });
   const c = d.counts;
   const html = `${c.buildings} buildings from OpenStreetMap footprints: ${c.height} with a <code>height</code> tag, ${c.levels} with ` +
-    `<code>building:levels</code> (× ${d.levelHeight} m), and ${c.assumed} with neither, drawn grey and given ${d.defaultLevels} levels. ` +
+    `<code>building:levels</code> (× ${d.levelHeight} m), and ${c.assumed} with neither, given ${d.defaultLevels} levels. ` +
     `${c.skippedRelations} multipolygon buildings are left out. Trees, walls, fences and hedges come from the same extract; roads are drawn ` +
-    `but are flat to the LiDAR. The loop (${Math.round(d.loopLength)} m) follows streets. ` +
+    `but are flat to the LiDAR. <b>Invented:</b> roof shapes, facades, colours, balconies, parked cars and street furniture. The loop (${Math.round(d.loopLength)} m) follows streets. ` +
     `Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL 1.0 (retrieved ${esc(d.retrieved)}).`;
-  return { B, T, wps: d.loop, objs, polys, roads: d.roads, ground: [0.56, 0.58, 0.53], html };
+  w.models.push((g) => {
+    const at = (a, b, s) => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s];
+    for (const pass of [0, 1, 2]) for (const r of d.roads) {
+      const hw = (ROAD_W[r.k] || 3) / 2, drive = DRIVE_K.has(r.k), big = drive && ROAD_W[r.k] >= 6;
+      if (pass === 0 ? !big : pass === 1 && false) continue;
+      for (let i = 0; i + 1 < r.p.length; i++) {
+        const a = r.p[i], b = r.p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (pass === 0) { g.k = KIND.plain; g.strip(T, a, b, hw + 0.18, 0.024, [0.74, 0.73, 0.70], hw * 0.6); g.k = KIND.paving; g.strip(T, a, b, hw + 3.4, 0.012, [0.66, 0.64, 0.60], hw); }
+        else if (pass === 1) { g.k = drive ? KIND.asphalt : KIND.paving; g.strip(T, a, b, hw, drive ? 0.036 : 0.018, drive ? [0.33, 0.33, 0.35] : [0.72, 0.68, 0.61], drive ? hw * 0.6 : hw); }
+        else if (big && ROAD_W[r.k] >= 7) { g.k = KIND.plain; for (let q = 7; q + 9 < L; q += 7) g.strip(T, at(a, b, q / L), at(a, b, (q + 3) / L), 0.07, 0.05, [0.90, 0.90, 0.87]); }
+      }
+      // Zebra crossings at the ends of longer streets.
+      if (pass === 2 && big && ROAD_W[r.k] >= 7) for (const [a, b] of [[r.p[0], r.p[1]], [r.p[r.p.length - 1], r.p[r.p.length - 2]]]) {
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L < 24) continue;
+        const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+        g.k = KIND.plain;
+        for (let q = -hw + 0.5; q < hw - 0.2; q += 1.0) g.strip(T, [a[0] + ux * 9 - uy * q, a[1] + uy * 9 + ux * q], [a[0] + ux * 12 - uy * q, a[1] + uy * 12 + ux * q], 0.25, 0.05, [0.90, 0.90, 0.87]);
+      }
+    }
+  });
+  return Object.assign(w, { B, T, ground: [0.60, 0.59, 0.55], gk: KIND.asphalt, html });
 }
 const OSM_LOADING = {};
 function loadOsm(key) {
@@ -550,31 +585,50 @@ const ENVS = {
       const B = [-45, -45, 275, 275];
       const T = new Terrain((x, y) => 0.025 * y + 1.5 * Math.sin(x / 70), B, 2);
       const wps = [[-10, -10], [230, -10], [230, 70], [70, 70], [70, 230], [-10, 230]];
-      const objs = [];
+      const objs = [], w = { objs, models: [], T, wps }, plots = [];
       for (let bi = 0; bi < 3; bi++) for (let bj = 0; bj < 3; bj++) {
         const x0 = 80 * bi, y0 = 80 * bj;
         for (let k = 0, n = 3 + Math.floor(rng.u() * 3); k < n; k++) {
           const sx = 14 + rng.u() * 22, sy = 14 + rng.u() * 22;
           const cx = x0 + sx / 2 + rng.u() * (60 - sx), cy = y0 + sy / 2 + rng.u() * (60 - sy);
-          objs.push(mkBox(cx, cy, T.h(cx, cy) - 2, sx, sy, 8 + rng.u() * 30 + 2, rng.u() < 0.2 ? (rng.u() - 0.5) * 0.3 : 0, COL.building));
+          const h = 8 + rng.u() * 30, yaw = rng.u() < 0.2 ? (rng.u() - 0.5) * 0.3 : 0, c = Math.cos(yaw), s = Math.sin(yaw);
+          plots.push([[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [cx + c * a * sx / 2 - s * b * sy / 2, cy + s * a * sx / 2 + c * b * sy / 2]), T.h(cx, cy), h]);
         }
       }
       const streets = [-10, 70, 150, 230];
+      const taken = [], cars = [];
       const nearCross = (v) => streets.some((c) => Math.abs(v - c) < 13);
       for (const c of streets) for (let s = -10; s <= 230; s += 16) {
         if (nearCross(s)) continue;
         for (const side of [-1, 1]) for (const horiz of [true, false]) {
           const at = (off) => (horiz ? [s, c + side * off] : [c + side * off, s]);
           const [px, py] = at(9.3);
-          if (rng.u() < 0.55) objs.push(mkCyl(px, py, 0.13, T.h(px, py) - 0.3, T.h(px, py) + 7, COL.pole));
-          else if (rng.u() < 0.6) addTree(objs, T, px, py, rng);
+          if (rng.u() < 0.55) { addLamp(w, px, py, horiz ? -side * Math.PI / 2 : side > 0 ? Math.PI : 0, 7); taken.push([px, py, 0.4]); }
+          else if (rng.u() < 0.6) { addTree(w, px, py, rng); taken.push([px, py, 0.8]); }
           if (rng.u() < 0.35) {
             const [qx, qy] = at(6.2);
-            objs.push(mkBox(qx, qy, T.h(qx, qy) - 0.2, 4.5, 1.9, 1.7, horiz ? 0 : Math.PI / 2, COL.car));
+            cars.push([qx, qy, (horiz ? 0 : Math.PI / 2) + (side > 0 ? Math.PI : 0)]); for (const e of [-1.5, 0, 1.5]) taken.push(horiz ? [qx + e, qy, 1.1] : [qx, qy + e, 1.1]);
           }
         }
       }
-      return { B, T, wps, objs, ground: [0.50, 0.50, 0.52] };
+      const rd = makeRng(Math.floor(rng.u() * 2 ** 31)), inside = (x, y, k) => plots.some(([p], i) => i !== k && inPoly(x, y, p));
+      plots.forEach(([p, z, h], k) => addBuilding(w, p, z, h, rd, { low: 3, free: (x, y) => !inside(x, y, k) }));
+      for (const [x, y, yaw] of cars) addCar(w, x, y, yaw, rd);
+      const lines = streets.flatMap((c) => [0, 1, 2].flatMap((k) => { const a = -10 + 80 * k + 9, b = a + 62; return [{ p: [[a, c], [b, c]], hw: 5 }, { p: [[c, a], [c, b]], hw: 5 }]; }));
+      furnish(w, lines, rd, { near: 60, inBuilding: (x, y) => [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([a, b]) => inside(x + a, y + b, -1)), taken, cafes: 0.12 });
+      for (const cx of streets) for (const cy of streets) for (const [a, b, yaw] of [[6.2, -6.2, Math.PI], [-6.2, 6.2, 0]]) if (distToPath(cx, cy, wps) < 1 && distToPath(cx + a, cy + b, wps) > 3.4) addSignal(w, cx + a, cy + b, yaw, rd);
+      const on = (v, r) => streets.some((c) => Math.abs(v - c) < r);
+      w.models.push((g) => {
+        g.k = KIND.plain;
+        for (const c of streets) for (let k = 0; k < 3; k++) for (const hz of [true, false]) {
+          const a = -10 + 80 * k + 11, b = a + 58, pt = (s, o) => (hz ? [s, c + o] : [c + o, s]);
+          for (let q = a; q < b - 3; q += 7) g.strip(T, pt(q, 0), pt(q + 3, 0), 0.07, 0.05, [0.9, 0.9, 0.87], 0, 1.5);
+          for (const o of [-5, 5]) g.strip(T, pt(a - 4, o), pt(b + 4, o), 0.12, 0.06, [0.74, 0.73, 0.70], 0, 2);
+          for (const e of [a - 4, b + 2.5]) for (let o = -4.4; o < 4.8; o += 1.1) g.strip(T, pt(e, o), pt(e + 2.6, o), 0.28, 0.05, [0.9, 0.9, 0.87], 0, 1.3);
+        }
+      });
+      // Streets are 10 m wide; the terrain cells line up with their edges.
+      return Object.assign(w, { B, ground: [0.62, 0.61, 0.58], gk: KIND.paving, groundAt: (x, y) => (on(x, 5) || on(y, 5) ? [[0.33, 0.33, 0.35], KIND.asphalt] : null) });
     },
   },
   park: {
@@ -587,23 +641,31 @@ const ENVS = {
         const a = 2 * Math.PI * i / 24, r = 1 + 0.12 * Math.sin(3 * a);
         wps.push([100 * r * Math.cos(a), 80 * r * Math.sin(a)]);
       }
-      const objs = [];
+      const objs = [], w = { objs, models: [], T, wps }, rd = makeRng(Math.floor(rng.u() * 2 ** 31));
       for (let k = 0; k < 280; k++) {
         const x = B[0] + rng.u() * (B[2] - B[0]), y = B[1] + rng.u() * (B[3] - B[1]);
         if (distToPath(x, y, wps) < 6) continue;
-        addTree(objs, T, x, y, rng);
+        addTree(w, x, y, rng, 0.4);
       }
       for (let k = 0; k < 70; k++) {
         const x = B[0] + rng.u() * (B[2] - B[0]), y = B[1] + rng.u() * (B[3] - B[1]), r = 0.6 + rng.u() * 1.4;
         if (distToPath(x, y, wps) < r + 4) continue;
-        objs.push(mkSph(x, y, T.h(x, y) - 0.3 * r, r, COL.rock));
+        addRock(w, x, y, r, rd);
       }
       for (let k = 0; k < 8; k++) {
         const x = B[0] + rng.u() * (B[2] - B[0]), y = B[1] + rng.u() * (B[3] - B[1]);
         if (distToPath(x, y, wps) < 10) continue;
-        objs.push(mkBox(x, y, T.h(x, y) - 1, 5, 7, 4.5, rng.u() * Math.PI, COL.hut));
+        addHut(w, x, y, rng.u() * Math.PI, rd);
       }
-      return { B, T, wps, objs, ground: [0.42, 0.55, 0.36] };
+      const path = densify(wps, 1);
+      for (let i = 0; i < path.length; i += 9) {
+        const a = path[i], b = path[(i + 1) % path.length], yaw = Math.atan2(b[1] - a[1], b[0] - a[0]), side = rd.u() < 0.5 ? -1 : 1, o = 4.6 + 4 * rd.u(), q = rd.u();
+        const x = a[0] - Math.sin(yaw) * side * o, y = a[1] + Math.cos(yaw) * side * o;
+        if (distToPath(x, y, wps) < 4.4 || objs.some((e) => Math.hypot(e.cx - x, e.cy - y) < e.br + 1)) continue;
+        if (q < 0.55) addBush(w, x, y, 0.4 + 0.5 * rd.u(), rd); else if (q < 0.72) addBench(w, x, y, yaw + (side > 0 ? 0 : Math.PI)); else if (q < 0.85) addLamp(w, x, y, yaw - side * Math.PI / 2, 4.2);
+      }
+      w.models.push((g) => { g.k = KIND.asphalt; for (let i = 0; i < path.length; i++) g.strip(T, path[i], path[(i + 1) % path.length], 1.9, 0.05, [0.62, 0.54, 0.42], 0.15, 1); });
+      return Object.assign(w, { B, ground: [0.36, 0.50, 0.26], gk: KIND.grass });
     },
   },
   tunnel: {
@@ -618,18 +680,34 @@ const ENVS = {
         mkBox(150, 0, 7, 220, 14, 1.2, 0, COL.concrete),
         mkBox(150, -15, -0.5, 220, 16, 9, 0, COL.concrete), mkBox(150, 15, -0.5, 220, 16, 9, 0, COL.concrete),
       ].map((o) => Object.assign(o, { ghost: true }));
+      const w = { objs, models: [], T, wps }, plots = [];
       const inTunnel = (x, y) => x > 30 && x < 270 && Math.abs(y) < 26;
       for (let k = 0; k < 70; k++) {
         const x = B[0] + rng.u() * (B[2] - B[0]), y = B[1] + rng.u() * (B[3] - B[1]);
         if (inTunnel(x, y) || distToPath(x, y, wps) < 9) continue;
-        if (rng.u() < 0.5) addTree(objs, T, x, y, rng);
-        else objs.push(mkBox(x, y, -1, 8 + rng.u() * 14, 8 + rng.u() * 14, 6 + rng.u() * 18, 0, COL.building));
+        if (rng.u() < 0.5) addTree(w, x, y, rng);
+        else {
+          const sx = 8 + rng.u() * 14, sy = 8 + rng.u() * 14, h = 5 + rng.u() * 18;
+          if (distToPath(x, y, wps) > Math.hypot(sx, sy) / 2 + 5) plots.push([x, y, sx, sy, h]);
+        }
       }
       for (let s = 10; s < 300; s += 15) for (const side of [-1, 1]) {
-        const px = s, py = 60 + side * 8;
-        objs.push(mkCyl(px, py, 0.13, -0.3, 7, COL.pole));
+        addLamp(w, s, 60 + side * 8, -side * Math.PI / 2, 7);
       }
-      return { B, T, wps, objs, ground: [0.50, 0.50, 0.52] };
+      const rd = makeRng(Math.floor(rng.u() * 2 ** 31));
+      for (const [x, y, sx, sy, h] of plots) addBuilding(w, [[x - sx / 2, y - sy / 2], [x + sx / 2, y - sy / 2], [x + sx / 2, y + sy / 2], [x - sx / 2, y + sy / 2]], 0, h, rd);
+      // Inside the tunnel only flat paint and flush lights are added, so its walls stay smooth to the LiDAR.
+      w.models.push((g) => {
+        for (let i = 0; i < 4; i++) {
+          const a = wps[i], b = wps[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, at = (q, o) => [a[0] + ux * q - uy * o, a[1] + uy * q + ux * o];
+          g.k = KIND.asphalt; g.strip(T, a, b, 4.2, 0.03, [0.33, 0.33, 0.35], 4.2);
+          g.k = KIND.plain; for (let q = 6; q < L - 6; q += 7) g.strip(T, at(q, 0), at(q + 3, 0), 0.07, 0.05, [0.9, 0.9, 0.87]);
+          for (const o of [-3.9, 3.9]) g.strip(T, at(5, o), at(L - 5, o), 0.07, 0.05, [0.9, 0.9, 0.87]);
+        }
+        g.k = KIND.paving; g.strip(T, [40, 0], [260, 0], 6, 0.02, [0.60, 0.60, 0.58], 0);
+        g.k = KIND.light; for (let x = 44; x < 258; x += 8) for (const y of [-3, 3]) g.quad([x, y + 0.2, 6.97], [x + 3, y + 0.2, 6.97], [x + 3, y - 0.2, 6.97], [x, y - 0.2, 6.97], [1, 0.95, 0.80]);
+      });
+      return Object.assign(w, { B, ground: [0.40, 0.48, 0.32], gk: KIND.grass });
     },
   },
   karlsruhe: {
@@ -648,7 +726,7 @@ function readParams() {
   P.seed = Math.max(1, parseInt($('seed').value, 10) || 1);
   P.chan = parseInt($('chan').value, 10); P.hres = parseFloat($('hres').value);
   P.metric = $('metric').value; P.distort = $('distort').checked; P.deskew = $('deskew').checked;
-  P.adaptive = $('adaptive').checked; P.ransac = $('ransac').checked; P.follow = $('follow').checked; P.env = $('env').value;
+  P.adaptive = $('adaptive').checked; P.ransac = $('ransac').checked; P.follow = $('follow').checked; P.showmap = $('showmap').checked; P.showscan = $('showscan').checked; P.env = $('env').value;
 }
 let S = null;
 
@@ -693,7 +771,7 @@ function reset() {
   if (S.world.html) $('scenario').innerHTML = S.world.html; else $('scenario').textContent = env.text;
   if (R3) R3.setStatic(S.world);
   if (!P.follow) viewOverview();
-  else if (S.world.html) { cam.pitch = Math.max(cam.pitch, 0.95); cam.dist = Math.max(cam.dist, 70); }
+  else { cam.yaw = S.car.yaw + Math.PI - 0.12; cam.pitch = 0.34; cam.dist = 17; }
   step();
   draw();
 }
@@ -948,7 +1026,7 @@ function lidarOdom(scan) {
 // Camera axes follow the car: x forward, y left, z up. The left camera sits at the LiDAR, the right one at y = −baseline.
 const CAM = { W: 1242, H: 375, f: 721, cx: 621, cy: 187.5, minD: 2, maxD: 60, cols: 18, rows: 5, perCell: 5 };
 const VO_CELL = 10;
-// Landmarks: window corners on OpenStreetMap facades, random points on other walls, the ground, trunks and canopies.
+// Landmarks: window corners on facades, random points on the ground, cars, street furniture, trunks and canopies.
 // Each has a rank in [0, 1); the texture slider keeps those below it.
 function makeLandmarks(world, path, rng) {
   const lms = [], grid = new Map(), T = world.T;
@@ -970,12 +1048,9 @@ function makeLandmarks(world, path, rng) {
   };
   for (const o of world.objs) {
     if (o.type === 'wall') {
-      // The same window grid the facade shader draws: u along the wall, storeys of 3.2 m.
-      const L = Math.hypot(o.ex, o.ey), ux = o.ex / L, uy = o.ey / L, u0 = o.ax * ux + o.ay * uy;
-      for (let m = Math.floor(u0 / 3.4); m <= (u0 + L) / 3.4; m++) for (const fu of [0.25, 0.75]) {
-        const s = (m + fu) * 3.4 - u0;
-        if (s < 0 || s > L) continue;
-        for (let q = 0; q < 4; q++) for (const fz of [0.32, 0.78]) { const z = (q + fz) * 3.2; if (z < o.z1) put(o.ax + s * ux, o.ay + s * uy, z); }
+      // The window corners the facade shader draws: the wall is divided into bays and storeys.
+      for (let m = 0; m < o.bays; m++) for (const fu of [0.25, 0.75]) for (let q = 0; q < Math.min(4, o.ns); q++) for (const fz of [0.32, 0.78]) {
+        const s = (m + fu) / o.bays; put(o.ax + s * o.ex, o.ay + s * o.ey, o.base + (q + fz) * o.sh);
       }
     } else if (o.type === 'box') {
       const zt = o.zc + o.hz, faces = [[1, 0, o.hx, o.hy], [-1, 0, o.hx, o.hy], [0, 1, o.hy, o.hx], [0, -1, o.hy, o.hx]];
@@ -989,8 +1064,10 @@ function makeLandmarks(world, path, rng) {
       }
     } else if (o.type === 'cyl') {
       for (let k = 0; k < 6; k++) { const a = 2 * Math.PI * rng.u(); put(o.cx + o.r * Math.cos(a), o.cy + o.r * Math.sin(a), o.z0 + rng.u() * (o.z1 - o.z0)); }
-    } else {
-      for (let k = 0; k < 16; k++) {
+    } else if (o.type === 'cone') {
+      for (let k = 0; k < 8; k++) { const a = 2 * Math.PI * rng.u(), f = rng.u(); put(o.cx + o.r * (1 - f) * Math.cos(a), o.cy + o.r * (1 - f) * Math.sin(a), o.z0 + f * (o.z1 - o.z0)); }
+    } else if (o.type === 'sph') {
+      for (let k = Math.max(2, Math.round(2.5 * o.r * o.r)); k > 0; k--) {
         const a = 2 * Math.PI * rng.u(), c = 2 * rng.u() - 1, q = Math.sqrt(1 - c * c);
         put(o.cx + o.r * q * Math.cos(a), o.cy + o.r * q * Math.sin(a), o.cz + o.r * c);
       }
@@ -1104,7 +1181,8 @@ function visualOdom() {
 }
 
 function step() {
-  if (S.frame > 0) stepGT();
+  // The chase view turns with the car.
+  if (S.frame > 0) { const y0 = S.car.yaw; stepGT(); if (P.follow) cam.yaw += wrap(S.car.yaw - y0); }
   S.gtTraj.push(S.gt.t);
   lidarOdom(lidarSweep());
   visualOdom();
@@ -1136,25 +1214,82 @@ const m4 = {
     return o;
   },
 };
-// f = 1 marks building facades, which get a window pattern (3.2 m storeys) in the fragment shader.
-const VS_MESH = `attribute vec3 p; attribute vec3 n; attribute vec3 c; attribute float f; uniform mat4 mvp; uniform vec3 eye; uniform vec3 L;
-uniform float fog0; uniform float fogR; varying vec3 vc; varying float fog; varying vec3 vp; varying vec3 vn; varying float vf;
-void main(){ gl_Position = mvp*vec4(p,1.0); vec3 nn = normalize(n); float d = max(dot(nn, L), 0.0);
-  float d2 = max(dot(nn, normalize(vec3(-0.6, 0.55, 0.35))), 0.0);
-  vc = c*(0.42+0.48*d+0.22*d2); fog = clamp((length(p-eye)-fog0)/fogR, 0.0, 0.8); vp = p; vn = nn; vf = f; }`;
+const VS_MESH = `attribute vec3 p; attribute vec4 n; attribute vec4 c; attribute vec2 uv; uniform mat4 mvp; uniform mat4 model; uniform mat4 lm; uniform vec3 eye;
+uniform float fog0; uniform float fogR; varying vec3 vc; varying float fog; varying vec3 vp; varying vec3 vn; varying vec2 vk; varying vec2 vuv; varying vec3 vs;
+void main(){ vec4 w = model*vec4(p,1.0); gl_Position = mvp*w; vp = w.xyz; vn = mat3(model)*n.xyz; vc = c.rgb; vk = vec2(floor(c.a*255.0+0.5), n.w); vuv = uv;
+  fog = clamp((length(vp-eye)-fog0)/fogR, 0.0, 0.8); vs = (lm*vec4(vp+normalize(vn)*0.18,1.0)).xyz*0.5+0.5; }`;
 const FS_MESH = `#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec3 vc; varying float fog; varying vec3 vp; varying vec3 vn; varying float vf; uniform vec3 bg; uniform float alpha;
-void main(){ vec3 col = vc;
-  if (vf > 0.5 && abs(vn.z) < 0.5 && vp.z > 0.9) {
-    float u = dot(vp.xy, normalize(vec2(-vn.y, vn.x)));
-    float fz = fract(vp.z / 3.2), fu = fract(u / 3.4);
-    if (fz > 0.32 && fz < 0.78 && fu > 0.25 && fu < 0.75) col = col * 0.42 + vec3(0.06, 0.09, 0.13);
+varying vec3 vc; varying float fog; varying vec3 vp; varying vec3 vn; varying vec2 vk; varying vec2 vuv; varying vec3 vs;
+uniform vec3 bg; uniform float alpha; uniform vec3 eye; uniform vec3 L; uniform sampler2D sm; uniform float smN; uniform vec4 tgt;
+float h2(vec2 p){ vec3 q = fract(vec3(p.xyx)*0.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
+float occ(vec2 q){ return step(vs.z-0.0012, dot(texture2D(sm, q), vec4(1.0, 1.0/255.0, 1.0/65025.0, 1.0/16581375.0))); }
+float shadow(){
+  if (smN < 1.0 || vs.x < 0.0 || vs.y < 0.0 || vs.x > 1.0 || vs.y > 1.0) return 1.0;
+  vec2 t = vs.xy*smN-0.5, b = (floor(t)+0.5)/smN, f = fract(t); float e = 1.0/smN, s = 0.0;
+  float a00=occ(b), a10=occ(b+vec2(e,0)), a01=occ(b+vec2(0,e)), a11=occ(b+vec2(e,e)), a20=occ(b+vec2(2.0*e,0)), a02=occ(b+vec2(0,2.0*e)), a21=occ(b+vec2(2.0*e,e)), a12=occ(b+vec2(e,2.0*e)), a22=occ(b+vec2(2.0*e,2.0*e));
+  s = mix(mix(a00,a10,f.x),mix(a01,a11,f.x),f.y)+mix(mix(a10,a20,f.x),mix(a11,a21,f.x),f.y)+mix(mix(a01,a11,f.x),mix(a02,a12,f.x),f.y)+mix(mix(a11,a21,f.x),mix(a12,a22,f.x),f.y);
+  return s*0.25; }
+bool in4(vec2 f, float x0, float x1, float y0, float y1){ return f.x > x0 && f.x < x1 && f.y > y0 && f.y < y1; }
+void main(){
+  // Cutaway: open the view cone between the eye and the car.
+  if (tgt.w > 0.5 && vp.z > tgt.z+0.4) {
+    vec3 a = eye-tgt.xyz; float t = dot(vp-tgt.xyz, a)/dot(a, a);
+    if (t > 0.0 && t < 1.0) { float d = length(vp-tgt.xyz-a*t)/((1.0-t)*length(a)*0.30+0.5); if (d < 0.8+0.25*h2(gl_FragCoord.xy)) discard; }
   }
+  vec3 col = vc, n = normalize(vn), view = normalize(eye-vp); float k = vk.x, dist = length(eye-vp), fine = 1.0-smoothstep(40.0, 130.0, dist), spec = 0.0, lit = 0.0;
+  if (k > 0.5 && k < 1.5) {
+    vec2 c = floor(vuv), f = fract(vuv); float r = h2(c+vk.y*917.0), g0 = step(vuv.y, 1.0);
+    col *= 0.96+0.08*ns(vp.xy*0.7+vp.z*1.3);
+    if (vuv.y < 0.13) col *= 0.70;
+    bool shop = vk.y > 0.7 && g0 > 0.5, door = !shop && g0 > 0.5 && r < 0.14, glass = false; vec2 lo = vec2(0.25, 0.32), hi = vec2(0.75, 0.78);
+    if (shop) { lo = vec2(0.06, 0.12); hi = vec2(0.94, 0.78); if (in4(f, 0.03, 0.97, 0.80, 0.95)) col = mix(vec3(0.24, 0.27, 0.30), vc*0.6, h2(vec2(vk.y*77.0, 3.0))); }
+    if (door) { lo = vec2(0.30, 0.0); hi = vec2(0.70, 0.72); }
+    vec2 bd = vec2(0.030, 0.034);
+    if (f.x > lo.x-0.035 && f.x < hi.x+0.035 && f.y > lo.y-0.05 && f.y < hi.y+0.045) col = mix(col, min(vc*1.18+0.04, 1.0), 0.9);   // surround and sill
+    if (f.y < lo.y-0.05 && f.y > lo.y-0.075 && f.x > lo.x-0.045 && f.x < hi.x+0.045) col *= 0.72;
+    if (in4(f, lo.x, hi.x, lo.y, hi.y)) {
+      bool fr = f.x < lo.x+bd.x || f.x > hi.x-bd.x || f.y < lo.y+bd.y || f.y > hi.y-bd.y || abs(f.x-0.5) < 0.012 || (!shop && abs(f.y-0.63) < 0.012) ||
+        (shop && (abs(f.x-0.25) < 0.010 || abs(f.x-0.75) < 0.010 || abs(f.y-0.32) < 0.010));
+      if (door) { col = fr ? vec3(0.30, 0.20, 0.14) : (f.y > 0.56 ? vec3(0.16, 0.20, 0.24) : vec3(0.40, 0.26, 0.17)); }
+      else if (fr && fine > 0.02) col = mix(vec3(0.42, 0.44, 0.46), shop ? vec3(0.20, 0.21, 0.23) : vec3(0.90, 0.90, 0.87), fine);
+      else {
+        glass = true; col = vec3(0.13, 0.17, 0.21);
+        if (!shop && r > 0.55) col = mix(col, vec3(0.78, 0.74, 0.66), 0.55*step(0.63-0.4*(r-0.55), f.y)+0.25);                                 // curtains and blinds
+        if (shop) { float q = ns(vuv*vec2(11.0, 8.0)); col += (0.5+0.5*vec3(h2(c+3.0), h2(c+5.0), h2(c+7.0)))*0.55*q*(1.0-0.8*f.y)+vec3(0.20, 0.16, 0.09)*smoothstep(0.45, 0.78, f.y); }
+      }
+      float dep = smoothstep(0.0, 0.05, hi.y-f.y)*smoothstep(0.0, 0.03, f.x-lo.x); col *= 0.55+0.45*dep;                                 // recess
+    }
+    if (glass) { vec3 q = reflect(-view, n); spec = 0.18+0.5*pow(1.0-max(dot(n, view), 0.0), 3.0); col = mix(col, q.z > 0.12 ? vec3(0.66, 0.77, 0.88) : vec3(0.40, 0.38, 0.35), spec); }
+  } else if (k > 1.5 && k < 2.5) { col *= mix(1.0, 0.86+0.20*ns(vp.xy*0.35)+0.12*(h2(floor(vp.xy*18.0))-0.5), 0.35+0.65*fine); }
+  else if (k > 2.5 && k < 3.5) {
+    float m = ns(vuv*4.5+vk.y*50.0), e = abs(dot(n, view));
+    if (dist < 90.0 && m < 0.62*(1.0-smoothstep(0.0, 0.5, e))) discard;
+    col *= 0.62+0.75*m*(0.7+0.6*ns(vuv*11.0));
+  } else if (k > 3.5 && k < 4.5) { float r = fract(vuv.y*2.8), c = floor(vuv.y*2.8); col *= mix(1.0, (0.74+0.34*smoothstep(0.0, 0.35, r))*(0.92+0.16*h2(vec2(floor(vuv.x*3.6+0.5*mod(c, 2.0)), c)))*(0.90+0.10*smoothstep(0.0, 0.15, fract(vuv.x*3.6+0.5*mod(c, 2.0)))), fine); }
+  else if (k > 4.5 && k < 5.5) { vec3 q = reflect(-view, n); col = mix(col, q.z > 0.05 ? vec3(0.68, 0.79, 0.90) : vec3(0.32), 0.22+0.55*pow(1.0-abs(dot(n, view)), 3.0)); }
+  else if (k > 5.5 && k < 6.5) lit = 0.65;
+  else if (k > 6.5 && k < 7.5) { vec2 g = fract(vp.xy*vec2(1.6, 1.6)); float j = step(0.05, g.x)*step(0.05, g.y); col *= mix(1.0, (0.80+0.20*j)*(0.93+0.13*h2(floor(vp.xy*1.6))), fine); }
+  else if (k > 7.5 && k < 8.5) { col *= 0.78+0.30*ns(vp.xy*0.12)+0.22*fine*(ns(vp.xy*5.0)-0.4); col.r += 0.05*ns(vp.xy*0.07); }
+  else if (k > 8.5) col *= 0.93+0.12*ns(vp.xy*1.7+vp.z*2.1);
+  float d = max(dot(n, L), 0.0); if (d > 0.0) d *= shadow();
+  vec3 amb = mix(vec3(0.30, 0.28, 0.26), vec3(0.50, 0.55, 0.62), n.z*0.5+0.5);
+  col = col*mix(amb+vec3(0.78, 0.72, 0.62)*d, vec3(1.15), lit);
   gl_FragColor = vec4(mix(col, bg, fog), alpha); }`;
+const VS_SM = `attribute vec3 p; uniform mat4 mvp; void main(){ gl_Position = mvp*vec4(p,1.0); }`;
+const FS_SM = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+void main(){ vec4 q = fract(gl_FragCoord.z*vec4(1.0, 255.0, 65025.0, 16581375.0)); gl_FragColor = q-q.yzww*vec4(1.0/255.0, 1.0/255.0, 1.0/255.0, 0.0); }`;
+// Sky for the camera view: a gradient over the image height.
+const VS_SKY = `attribute vec3 p; varying float h; void main(){ gl_Position = vec4(p.xy, 0.9999, 1.0); h = p.y; }`;
+const FS_SKY = `precision mediump float; varying float h; void main(){ gl_FragColor = vec4(mix(vec3(0.84, 0.89, 0.93), vec3(0.42, 0.62, 0.86), clamp(h*0.9, 0.0, 1.0)), 1.0); }`;
 const VS_PT = `attribute vec3 p; attribute vec3 c; uniform mat4 mvp; uniform float ps; varying vec3 vc;
 void main(){ gl_Position = mvp*vec4(p,1.0); gl_PointSize = ps; vc = c; }`;
 const FS_PT = `precision mediump float; varying vec3 vc; uniform float round;
@@ -1204,30 +1339,69 @@ function makeRenderer(cv) {
     for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES); i++) { const n = gl.getActiveAttrib(p, i).name; a[n] = gl.getAttribLocation(p, n); }
     return { p, u, a };
   };
-  const mesh = prog(VS_MESH, FS_MESH), pt = prog(VS_PT, FS_PT);
-  const buf = () => gl.createBuffer();
-  const st = { mesh: { p: buf(), n: buf(), c: buf(), f: buf(), count: 0 }, ghost: { p: buf(), n: buf(), c: buf(), f: buf(), count: 0 }, dyn: { p: buf(), c: buf() } };
-  const bindF = (b) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(mesh.a.f); gl.vertexAttribPointer(mesh.a.f, 1, gl.FLOAT, false, 0, 0); };
+  const mesh = prog(VS_MESH, FS_MESH), pt = prog(VS_PT, FS_PT), smp = prog(VS_SM, FS_SM), sky = prog(VS_SKY, FS_SKY);
+  const buf = () => gl.createBuffer(), I4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  const st = { mesh: { b: buf(), count: 0 }, ghost: { b: buf(), count: 0 }, car: { b: buf(), count: 0 }, quad: buf(), dyn: { p: buf(), c: buf() }, smN: 0, lm: I4 };
+  gl.bindBuffer(gl.ARRAY_BUFFER, st.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), gl.STATIC_DRAW);
+  const SUN = mul([0.52, 0.33, 0.79], 1 / norm([0.52, 0.33, 0.79]));
   const bind = (prg, name, b, data, usage) => {
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
     if (data) gl.bufferData(gl.ARRAY_BUFFER, data, usage);
     gl.enableVertexAttribArray(prg.a[name]); gl.vertexAttribPointer(prg.a[name], 3, gl.FLOAT, false, 0, 0);
   };
-  const drawMesh = (mvp, eye, bg, fog0, fogR) => {
-    // static meshes
-    gl.useProgram(mesh.p);
-    gl.uniformMatrix4fv(mesh.u.mvp, false, mvp); gl.uniform3fv(mesh.u.eye, eye);
-    const Ld = [0.35, 0.25, 0.9], ll = norm(Ld); gl.uniform3fv(mesh.u.L, Ld.map((x) => x / ll));
-    gl.uniform3fv(mesh.u.bg, bg); gl.uniform1f(mesh.u.alpha, 1);
-    gl.uniform1f(mesh.u.fog0, fog0); gl.uniform1f(mesh.u.fogR, fogR);
-    bind(mesh, 'p', st.mesh.p); bind(mesh, 'n', st.mesh.n); bind(mesh, 'c', st.mesh.c); bindF(st.mesh.f);
-    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1);
-    gl.drawArrays(gl.TRIANGLES, 0, st.mesh.count);
-    gl.disable(gl.POLYGON_OFFSET_FILL);
-    gl.disableVertexAttribArray(mesh.a.n); gl.disableVertexAttribArray(mesh.a.f);
+  const drawBuf = (m) => {
+    if (!m.count) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.b);
+    const at = (n, k, type, nrm, off) => { gl.enableVertexAttribArray(mesh.a[n]); gl.vertexAttribPointer(mesh.a[n], k, type, nrm, 28, off); };
+    at('p', 3, gl.FLOAT, false, 0); at('n', 4, gl.BYTE, true, 12); at('c', 4, gl.UNSIGNED_BYTE, true, 16); at('uv', 2, gl.FLOAT, false, 20);
+    gl.drawArrays(gl.TRIANGLES, 0, m.count);
+    for (const n of ['n', 'c', 'uv']) gl.disableVertexAttribArray(mesh.a[n]);
   };
+  const drawMesh = (mvp, eye, bg, fog0, fogR, tgt, inCar) => {
+    gl.useProgram(mesh.p);
+    gl.uniformMatrix4fv(mesh.u.mvp, false, mvp); gl.uniformMatrix4fv(mesh.u.model, false, I4); gl.uniformMatrix4fv(mesh.u.lm, false, st.lm);
+    gl.uniform3fv(mesh.u.eye, eye); gl.uniform3fv(mesh.u.L, SUN); gl.uniform3fv(mesh.u.bg, bg); gl.uniform1f(mesh.u.alpha, 1);
+    gl.uniform1f(mesh.u.fog0, fog0); gl.uniform1f(mesh.u.fogR, fogR); gl.uniform4fv(mesh.u.tgt, tgt ? [...tgt, 1] : [0, 0, 0, 0]);
+    gl.uniform1f(mesh.u.smN, st.smN); gl.uniform1i(mesh.u.sm, 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex || null);
+    // The offset keeps points and lines on a surface visible; the camera view has none.
+    if (!inCar) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); }
+    drawBuf(st.mesh);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+  };
+  // The scene and the sun do not move, so the shadow map is rendered once per scene.
+  const shadowMap = (world) => {
+    const N = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), matchMedia('(pointer: coarse)').matches ? 2048 : 4096), B = world.B, T = world.T;
+    let x = cross([0, 0, 1], SUN); x = mul(x, 1 / norm(x)); const y = cross(SUN, x), A = [x, y, SUN], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (const px of [B[0], B[2]]) for (const py of [B[1], B[3]]) for (const pz of [T.hmin - 1, T.hmax + 45]) A.forEach((a, i) => { const v = dot(a, [px, py, pz]); lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v); });
+    const m = new Float32Array(16);
+    A.forEach((a, i) => { const s = (i === 2 ? -2 : 2) / (hi[i] - lo[i]); for (let k = 0; k < 3; k++) m[k * 4 + i] = a[k] * s; m[12 + i] = -(hi[i] + lo[i]) / 2 * s; });
+    m[15] = 1; st.lm = m;
+    if (!st.tex) {
+      st.tex = gl.createTexture(); st.fb = gl.createFramebuffer(); st.rb = gl.createRenderbuffer();
+      gl.bindTexture(gl.TEXTURE_2D, st.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, st.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, N, N);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, st.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, st.tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, st.rb);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, st.fb);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+      gl.bindTexture(gl.TEXTURE_2D, null); gl.viewport(0, 0, N, N); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+      gl.useProgram(smp.p); gl.uniformMatrix4fv(smp.u.mvp, false, m); gl.enableVertexAttribArray(smp.a.p);
+      for (const q of [st.mesh, st.ghost]) if (q.count) { gl.bindBuffer(gl.ARRAY_BUFFER, q.b); gl.vertexAttribPointer(smp.a.p, 3, gl.FLOAT, false, 28, 0); gl.drawArrays(gl.TRIANGLES, 0, q.count); }
+      st.smN = N;
+    } else st.smN = 0;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  };
+  // The simulated car, with the LiDAR on a roof rack; origin at the sensor.
+  {
+    const g = new Geo(1 << 12), m = CARS.wagon; g.at(-0.4, 0, -SENSOR_H, 0); drawCar(g, m, [0.90, 0.91, 0.92]);
+    g.k = KIND.plain; for (const x of [-0.75, 0.05]) g.box(x + 0.4, 0, m.H + 0.02, 0.05, 1.3, 0.05, METAL); for (const y of [-0.35, 0.35]) g.box(0.05, y, m.H + 0.06, 1.0, 0.05, 0.04, METAL);
+    g.cyl(0.4, 0, 0.09, 0.09, m.H + 0.08, 1.72, METAL, 14); g.cyl(0.4, 0, 0.1, 0.1, 1.72, 1.86, [0.10, 0.12, 0.30], 18); g.cyl(0.4, 0, 0.1, 0.08, 1.86, 1.91, METAL, 18);
+    for (const y of [-0.27, 0.27]) g.box(0.62, y, m.H + 0.05, 0.1, 0.07, 0.07, [0.1, 0.1, 0.1]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, st.car.b); gl.bufferData(gl.ARRAY_BUFFER, g.data(), gl.STATIC_DRAW); st.car.count = g.n;
+  }
   const R3 = {
-    gl,
+    gl, tris: () => st.mesh.count / 3,
     // The scene from the car's left camera, drawn into a corner of the canvas and copied to a 2D context.
     camera(pose, ctx, W, H) {
       const w = Math.min(cv.width, Math.round(W)), h = Math.min(cv.height, Math.round(w * CAM.H / CAM.W));
@@ -1235,101 +1409,47 @@ function makeRenderer(cv) {
       gl.viewport(0, 0, w, h); gl.clearColor(...bg, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
       const fwd = [pose.R[0], pose.R[3], pose.R[6]], up = [pose.R[2], pose.R[5], pose.R[8]];
       const mvp = m4.mul(m4.persp(2 * Math.atan(CAM.H / 2 / CAM.f), CAM.W / CAM.H, 0.3, 1000), m4.lookAt(pose.t, add(pose.t, fwd), up));
-      drawMesh(mvp, pose.t, bg, 60, 300);
-      if (st.ghost.count) {
-        gl.useProgram(mesh.p);
-        bind(mesh, 'p', st.ghost.p); bind(mesh, 'n', st.ghost.n); bind(mesh, 'c', st.ghost.c); bindF(st.ghost.f);
-        gl.drawArrays(gl.TRIANGLES, 0, st.ghost.count);
-        gl.disableVertexAttribArray(mesh.a.n); gl.disableVertexAttribArray(mesh.a.f);
-      }
+      gl.disable(gl.DEPTH_TEST); gl.useProgram(sky.p); bind(sky, 'p', st.quad); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.DEPTH_TEST);
+      drawMesh(mvp, pose.t, bg, 60, 300, null, true);
+      drawBuf(st.ghost);
       ctx.drawImage(cv, 0, cv.height - h, w, h, 0, 0, W, H);
     },
     setStatic(world) {
-      const solid = { P: [], N: [], C: [], F: [] }, ghost = { P: [], N: [], C: [], F: [] };
-      let P_ = solid.P, N_ = solid.N, C_ = solid.C, F_ = solid.F, fac = 0;
-      const tri = (a, b, c, col, n) => {
-        if (!n) { n = cross(sub(b, a), sub(c, a)); const l = norm(n) || 1; n = mul(n, 1 / l); }
-        for (const v of [a, b, c]) { P_.push(...v); N_.push(...n); C_.push(...col); F_.push(fac); }
-      };
-      const quad = (a, b, c, d, col) => { tri(a, b, c, col); tri(a, c, d, col); };
-      const T = world.T, B = world.B, st2 = Math.max(2, T.res);
+      const solid = new Geo(1 << 17), ghost = new Geo(1 << 9), T = world.T, B = world.B, st2 = Math.max(2, T.res);
       const gn = (x, y) => { const [gx, gy] = T.grad(x, y, st2); const n = [-gx, -gy, 1]; return mul(n, 1 / norm(n)); };
       for (let y = B[1]; y < B[3]; y += st2) for (let x = B[0]; x < B[2]; x += st2) {
         const v = [[x, y], [x + st2, y], [x + st2, y + st2], [x, y + st2]].map(([a, b]) => [a, b, T.h(a, b)]);
-        const shade = 0.94 + 0.06 * (((Math.floor(x / 10) + Math.floor(y / 10)) & 1));
-        const col = world.ground.map((c) => c * shade);
-        for (const [i, j, k] of [[0, 1, 2], [0, 2, 3]]) {
-          for (const p of [v[i], v[j], v[k]]) { P_.push(...p); N_.push(...gn(p[0], p[1])); C_.push(...col); F_.push(0); }
-        }
+        const [col, k] = (world.groundAt && world.groundAt(x + st2 / 2, y + st2 / 2)) || [world.ground, world.gk || 0];
+        solid.k = k; solid.quad(...v, col, null, v.map((p) => gn(p[0], p[1])));
       }
-      for (const r of world.roads || []) {
-        const w = (ROAD_W[r.k] || 3) / 2, z = DRIVE_K.has(r.k) ? 0.03 : 0.02;
-        const col = DRIVE_K.has(r.k) ? [0.38, 0.38, 0.40] : [0.70, 0.67, 0.62];
-        for (let i = 0; i + 1 < r.p.length; i++) {
-          const a = r.p[i], b = r.p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-          if (L < 1e-3) continue;
-          // Extend each piece by half the width so consecutive pieces overlap at bends.
-          const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = -uy * w, ny = ux * w, ex = ux * w, ey = uy * w;
-          quad([a[0] - ex + nx, a[1] - ey + ny, z], [a[0] - ex - nx, a[1] - ey - ny, z], [b[0] + ex - nx, b[1] + ey - ny, z], [b[0] + ex + nx, b[1] + ey + ny, z], col);
-        }
-      }
-      for (const pl of world.polys || []) {
-        const p = pl.p, n = p.length;
-        fac = 1;
-        for (let i = 0; i < n; i++) {
-          const a = p[i], b = p[(i + 1) % n];
-          quad([a[0], a[1], pl.z0], [b[0], b[1], pl.z0], [b[0], b[1], pl.z1], [a[0], a[1], pl.z1], pl.col);
-        }
-        fac = 0;
-        for (const [i, j, k] of earClip(p)) tri([p[i][0], p[i][1], pl.z1], [p[j][0], p[j][1], pl.z1], [p[k][0], p[k][1], pl.z1], pl.roof, [0, 0, 1]);
-      }
+      for (const f of world.models) f(solid);
       for (const o of world.objs) {
-        if (o.type === 'wall') continue;
-        const tgt = o.ghost ? ghost : solid;
-        P_ = tgt.P; N_ = tgt.N; C_ = tgt.C; F_ = tgt.F;
-        if (o.type === 'box') {
-          const corner = (sx, sy, sz) => [o.cx + o.c * sx * o.hx - o.s * sy * o.hy, o.cy + o.s * sx * o.hx + o.c * sy * o.hy, o.zc + sz * o.hz];
-          const v = [corner(-1, -1, -1), corner(1, -1, -1), corner(1, 1, -1), corner(-1, 1, -1), corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)];
-          quad(v[4], v[5], v[6], v[7], o.col); quad(v[0], v[1], v[5], v[4], o.col); quad(v[1], v[2], v[6], v[5], o.col);
-          quad(v[2], v[3], v[7], v[6], o.col); quad(v[3], v[0], v[4], v[7], o.col);
-        } else if (o.type === 'cyl') {
-          const N = 10;
-          for (let i = 0; i < N; i++) {
-            const a0 = 2 * Math.PI * i / N, a1 = 2 * Math.PI * (i + 1) / N;
-            const p = (a, z) => [o.cx + o.r * Math.cos(a), o.cy + o.r * Math.sin(a), z];
-            quad(p(a0, o.z0), p(a1, o.z0), p(a1, o.z1), p(a0, o.z1), o.col);
-            tri([o.cx, o.cy, o.z1], p(a0, o.z1), p(a1, o.z1), o.col);
-          }
-        } else {
-          const NA = 10, NE = 6;
-          const p = (i, j) => { const a = 2 * Math.PI * i / NA, e = -Math.PI / 2 + Math.PI * j / NE; return [o.cx + o.r * Math.cos(e) * Math.cos(a), o.cy + o.r * Math.cos(e) * Math.sin(a), o.cz + o.r * Math.sin(e)]; };
-          for (let i = 0; i < NA; i++) for (let j = 0; j < NE; j++) {
-            const a = p(i, j), b = p(i + 1, j), c = p(i + 1, j + 1), d = p(i, j + 1);
-            const n = sub(mul(add(add(a, b), add(c, d)), 0.25), [o.cx, o.cy, o.cz]);
-            const nn = mul(n, 1 / norm(n));
-            tri(a, b, c, o.col, nn); tri(a, c, d, o.col, nn);
-          }
-        }
+        if (o.type === 'wall' || o.hide) continue;
+        const g = o.ghost ? ghost : solid;
+        g.k = o.col === COL.hedge ? KIND.leaf : KIND.plaster;
+        if (o.type === 'box') { g.at(o.cx, o.cy, o.zc - o.hz, o.yaw); g.box(0, 0, 0, 2 * o.hx, 2 * o.hy, 2 * o.hz, o.col); g.at(); }
+        else if (o.type === 'cyl') g.cyl(o.cx, o.cy, o.r, o.r, o.z0, o.z1, o.col);
+        else g.blob(o.cx, o.cy, o.cz, o.r, o.col, makeRng(1), 0);
       }
-      for (const [m, src] of [[st.mesh, solid], [st.ghost, ghost]]) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(src.P), gl.STATIC_DRAW);
-        gl.bindBuffer(gl.ARRAY_BUFFER, m.n); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(src.N), gl.STATIC_DRAW);
-        gl.bindBuffer(gl.ARRAY_BUFFER, m.c); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(src.C), gl.STATIC_DRAW);
-        gl.bindBuffer(gl.ARRAY_BUFFER, m.f); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(src.F), gl.STATIC_DRAW);
-        m.count = src.P.length / 3;
-      }
+      for (const [m, g] of [[st.mesh, solid], [st.ghost, ghost]]) { gl.bindBuffer(gl.ARRAY_BUFFER, m.b); gl.bufferData(gl.ARRAY_BUFFER, g.data(), gl.STATIC_DRAW); m.count = g.n; }
+      shadowMap(world);
     },
-    draw(cam, layers) {
+    draw(cam, layers, pose, cutaway) {
       const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
       const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
       if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
       gl.viewport(0, 0, W, H);
-      const bg = hexToRgb(css('--view'));
+      const bg = [0.80, 0.87, 0.94]; // daylight in both themes, to match the sunlit scene
       gl.clearColor(bg[0], bg[1], bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       const eye = add(cam.target, mul([Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.cos(cam.pitch) * Math.sin(cam.yaw), Math.sin(cam.pitch)], cam.dist));
-      const mvp = m4.mul(m4.persp(0.9, W / H, 0.5, 3000), m4.lookAt(eye, cam.target, [0, 0, 1]));
-      drawMesh(mvp, eye, bg, Math.max(60, cam.dist), Math.max(400, 4 * cam.dist));
+      const mvp = m4.mul(m4.persp(0.9, W / H, Math.max(0.3, cam.dist * 0.02), 3000), m4.lookAt(eye, cam.target, [0, 0, 1]));
+      drawMesh(mvp, eye, bg, Math.max(60, cam.dist), Math.max(400, 4 * cam.dist), cutaway ? pose.t : null);
+      const R = pose.R, t = pose.t;
+      gl.uniformMatrix4fv(mesh.u.model, false, new Float32Array([R[0], R[3], R[6], 0, R[1], R[4], R[7], 0, R[2], R[5], R[8], 0, t[0], t[1], t[2], 1]));
+      gl.uniform4fv(mesh.u.tgt, [0, 0, 0, 0]);
+      drawBuf(st.car);
+      gl.uniformMatrix4fv(mesh.u.model, false, I4); gl.uniform4fv(mesh.u.tgt, cutaway ? [...t, 1] : [0, 0, 0, 0]);
       // dynamic points and lines
       gl.useProgram(pt.p);
       gl.uniformMatrix4fv(pt.u.mvp, false, mvp);
@@ -1341,11 +1461,9 @@ function makeRenderer(cv) {
       if (st.ghost.count) {
         gl.useProgram(mesh.p);
         gl.uniform1f(mesh.u.alpha, 0.22);
-        bind(mesh, 'p', st.ghost.p); bind(mesh, 'n', st.ghost.n); bind(mesh, 'c', st.ghost.c); bindF(st.ghost.f);
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-        gl.drawArrays(gl.TRIANGLES, 0, st.ghost.count);
+        drawBuf(st.ghost);
         gl.depthMask(true); gl.disable(gl.BLEND);
-        gl.disableVertexAttribArray(mesh.a.n); gl.disableVertexAttribArray(mesh.a.f);
       }
     },
   };
@@ -1483,15 +1601,15 @@ function draw() {
     const L = S.lo, layers = [];
     // local map
     let n = 0;
-    for (const arr of L.map.values()) n += arr.length;
+    if (P.showmap) for (const arr of L.map.values()) n += arr.length;
     const mp = new Float32Array(n * 3), mc = new Float32Array(n * 3);
     let i = 0;
-    for (const arr of L.map.values()) for (const q of arr) { mp.set(q, i); mc[i] = 0.54; mc[i + 1] = 0.56; mc[i + 2] = 0.6; i += 3; }
+    if (P.showmap) for (const arr of L.map.values()) for (const q of arr) { mp.set(q, i); mc[i] = 0.54; mc[i + 1] = 0.56; mc[i + 2] = 0.6; i += 3; }
     layers.push({ p: mp, c: mc, size: 1.6 });
     // current sweep, colored by height in the sensor frame
     const sp = new Float32Array(L.scanWorld.length * 3), sc = new Float32Array(L.scanWorld.length * 3);
     L.scanWorld.forEach(([w, z], k) => { sp.set(w, k * 3); sc.set(turbo(0.1 + 0.9 * (z + SENSOR_H) / 10), k * 3); });
-    layers.push({ p: sp, c: sc, size: 2.6, round: true });
+    if (P.showscan) layers.push({ p: sp, c: sc, size: 2.6, round: true });
     const line = (tr_, col) => {
       const p = new Float32Array(tr_.length * 3), c = new Float32Array(tr_.length * 3);
       tr_.forEach((q, k) => { p.set([q[0], q[1], q[2] + 0.05], k * 3); c.set(col, k * 3); });
@@ -1503,7 +1621,7 @@ function draw() {
     // sensor markers
     const mk = (t, col) => layers.push({ p: new Float32Array(t), c: new Float32Array(col), size: 9, round: true });
     mk(S.gt.t, hexToRgb(css('--gt'))); mk(S.vo.pose.t, hexToRgb(css('--vo'))); mk(L.pose.t, hexToRgb(css('--est')));
-    R3.draw(cam, layers);
+    R3.draw(cam, layers, S.gt, P.follow);
   }
   drawRange(); drawErr(); updateStats();
 }
@@ -1530,7 +1648,7 @@ $('step').addEventListener('click', () => { step(); draw(); });
 $('reset').addEventListener('click', reset);
 $('overview').addEventListener('click', () => { viewOverview(); draw(); });
 for (const id of ['env', 'seed']) $(id).addEventListener('change', reset);
-for (const el of document.querySelectorAll('.controls input, .controls select, #follow')) {
+for (const el of document.querySelectorAll('.controls input, .controls select, #follow, #showmap, #showscan')) {
   el.addEventListener('input', () => { readParams(); if (!running) draw(); });
 }
 window.addEventListener('resize', () => draw());

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-import importlib.util, json, math, pathlib, tempfile, unittest
+import importlib.util, io, json, math, pathlib, tempfile, unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).parents[1]
 spec = importlib.util.spec_from_file_location("public_benchmark", ROOT / "evaluation" / "public_dataset_benchmark.py")
@@ -15,6 +16,26 @@ class PublicDatasetTest(unittest.TestCase):
         self.assertTrue(all(item["license"] == "CC BY 4.0" for item in data.values()))
         self.assertEqual(data["cgu_bes"]["md5"], "2849b34a3a31bf299fef1f500187ac09")
         self.assertEqual(data["uci_har"]["md5"], "96924e20fe5b8c9ffc2196eec7d5048f")
+
+    def test_empty_figshare_license_falls_back_to_datacite_only(self):
+        empty = {"license": {"value": None, "name": None, "url": None}}
+        with mock.patch.object(tool, "_datacite_license", return_value="CC BY 4.0") as datacite:
+            self.assertEqual(tool._article_license(empty, "10.1/x"), ("CC BY 4.0", "datacite"))
+            datacite.assert_called_once_with("10.1/x")
+            datacite.reset_mock()
+            # A license that Figshare states is never overridden.
+            self.assertEqual(tool._article_license({"license": {"name": "CC BY-NC 4.0"}}, "10.1/x"),
+                             ("CC BY-NC 4.0", "figshare"))
+            datacite.assert_not_called()
+
+    def test_datacite_license_is_none_when_missing_or_ambiguous(self):
+        def rights(*names):
+            body = {"data": {"attributes": {"rightsList": [{"rightsIdentifier": n} for n in names]}}}
+            return io.BytesIO(json.dumps(body).encode())
+        for names, expected in ((("cc-by-4.0",), "CC BY 4.0"), (("cc-by-nc-4.0",), "cc-by-nc-4.0"),
+                                ((), None), (("cc-by-4.0", "cc0-1.0"), None)):
+            with mock.patch.object(tool.urllib.request, "urlopen", return_value=rights(*names)):
+                self.assertEqual(tool._datacite_license("10.1/x"), expected)
 
     def test_fixed_public_metrics_separate_subjects_and_reject_jump(self):
         fixture = json.loads((ROOT / "test/data/public_imu/cgu_bes_metrics_fixture.json").read_text())

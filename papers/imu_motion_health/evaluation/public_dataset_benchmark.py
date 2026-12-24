@@ -41,6 +41,31 @@ def _md5(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
+DATACITE_LICENSES = {"cc-by-4.0": "CC BY 4.0"}
+
+
+def _datacite_license(doi: str) -> str | None:
+    """License registered with DataCite for exactly this DOI (None if absent or ambiguous)."""
+    with urllib.request.urlopen(f"https://api.datacite.org/dois/{doi}", timeout=60) as response:
+        rights = json.load(response)["data"]["attributes"].get("rightsList") or []
+    names = {(item.get("rightsIdentifier") or item.get("rights") or "").lower() for item in rights}
+    if len(names) != 1:
+        return None
+    name = names.pop()
+    return DATACITE_LICENSES.get(name, name or None)
+
+
+def _article_license(metadata: dict, doi: str) -> tuple[str | None, str]:
+    """License of a Figshare article and where it was read.
+
+    Figshare's API returns an empty license for some older articles. Only then
+    is the DOI's DataCite record read instead; a license Figshare does state is
+    always the one that is checked.
+    """
+    name = (metadata.get("license") or {}).get("name")
+    return (name, "figshare") if name else (_datacite_license(doi), "datacite")
+
+
 def fetch(names: list[str], output: pathlib.Path) -> dict:
     records = []
     for name in names:
@@ -50,9 +75,9 @@ def fetch(names: list[str], output: pathlib.Path) -> dict:
             metadata = json.load(urllib.request.urlopen(spec["article_api"], timeout=60))
             remote = next(item for item in metadata["files"] if item["id"] == spec["file_id"])
             url = remote["download_url"]
-            license_name = metadata["license"]["name"]
+            license_name, license_source = _article_license(metadata, spec["doi"])
         else:
-            url, license_name = spec["download_url"], spec["license"]
+            url, license_name, license_source = spec["download_url"], spec["license"], "registry"
         if not target.exists() or (spec.get("md5") and _md5(target) != spec["md5"]):
             _download(url, target)
         digest = _md5(target)
@@ -74,7 +99,7 @@ def fetch(names: list[str], output: pathlib.Path) -> dict:
             except subprocess.CalledProcessError as exc:
                 raise ValueError(f"RAR extractor failed ({pathlib.Path(extractor).name}); install 7z or libarchive bsdtar") from exc
         records.append({"name": name, "path": str(target), "extracted": str(extracted), "bytes": target.stat().st_size,
-                        "md5": digest, "license": license_name, "doi": spec["doi"]})
+                        "md5": digest, "license": license_name, "license_source": license_source, "doi": spec["doi"]})
     receipt = {"schema": "imu_public_dataset_fetch_v1", "datasets": records}
     output.mkdir(parents=True, exist_ok=True)
     (output / "fetch_receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")

@@ -2,7 +2,10 @@
 
 This benchmark is IMU-only. Raw public datasets and normalized recordings are
 downloaded under `build/` and are never committed. The registry pins source,
-DOI, expected license, and checksum in `public_datasets.json`.
+DOI, expected license, and checksum in `public_datasets.json`. `fetch` stops
+when the license differs. Figshare's API returns an empty license for some older
+articles (CGU-BES since December 2026); only then is the license read from the
+DOI's DataCite record. The receipt says which source was used.
 
 ## Sources and data contract
 

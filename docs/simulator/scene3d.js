@@ -6,7 +6,7 @@
 
 // ================================================================ mesh builder
 // Vertex: position (3 float), normal (3 int8) + seed (int8), colour (3 uint8) + kind (uint8), uv (2 float) = 28 bytes.
-const KIND = { plain: 0, facade: 1, asphalt: 2, leaf: 3, tiles: 4, glass: 5, light: 6, paving: 7, grass: 8, plaster: 9, curtain: 10, paint: 11, water: 12, blob: 13 };
+const KIND = { plain: 0, facade: 1, asphalt: 2, leaf: 3, tiles: 4, glass: 5, light: 6, paving: 7, grass: 8, plaster: 9, curtain: 10, paint: 11, water: 12, blob: 13, leaves: 14, bark: 15 };
 class Geo {
   constructor(cap = 1 << 15) { this.n = 0; this.ni = 0; this.ix = new Uint32Array(cap); this.k = 0; this.seed = 0; this.M = null; this.grow(cap); }
   grow(cap) {
@@ -392,6 +392,28 @@ function addCar(w, x, y, yaw, rng) {
 }
 
 // ================================================================ vegetation
+// Leaf cards on the surface of clumps [x, y, z, r]. The shader cuts leaves out of each card. The normals point
+// away from the middle of the crown, so that the cards are shaded like one rounded volume.
+function foliage(g, cl, col, rng, n, size) {
+  let W = 0, lo = 1e9, hi = -1e9; const m = [0, 0, 0];
+  for (const c of cl) { const v = c[3] ** 3; W += v; for (let i = 0; i < 3; i++) m[i] += v * c[i]; lo = Math.min(lo, c[2] - c[3]); hi = Math.max(hi, c[2] + c[3]); }
+  for (let i = 0; i < 3; i++) m[i] /= W;
+  const area = cl.reduce((a, c) => a + c[3] * c[3], 0), unit = (v) => mul(v, 1 / (norm(v) || 1));
+  g.k = KIND.leaves;
+  cl.forEach((c) => {
+    const N = Math.max(4, Math.round(n * c[3] * c[3] / area)), a0 = rng.u() * 6.3;
+    for (let i = 0; i < N; i++) {
+      const u = 1 - 2 * (i + 0.5) / N, a = a0 + i * 2.39996 + 0.5 * rng.u(), e = Math.sqrt(1 - u * u), d = [e * Math.cos(a), e * Math.sin(a), u], p = add(c, mul(d, c[3] * (0.80 + 0.2 * rng.u())));
+      // Skip cards buried in another clump.
+      if (cl.some((q) => q !== c && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.72 * q[3])) continue;
+      const w = unit(add(d, [1.3 * (rng.u() - 0.5), 1.3 * (rng.u() - 0.5), 1.3 * (rng.u() - 0.5)])), t = unit(cross(w, Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), b = cross(w, t), ro = rng.u() * 6.3, S = size * (0.8 + 0.5 * rng.u());
+      const X = mul(add(mul(t, Math.cos(ro)), mul(b, Math.sin(ro))), S), Y = mul(add(mul(t, -Math.sin(ro)), mul(b, Math.cos(ro))), S);
+      const ao = (0.62 + 0.42 * (p[2] - lo) / (hi - lo)) * (0.85 + 0.3 * rng.u()), y = 0.05 * (rng.u() - 0.3), nn = unit(add(add(unit(sub(p, m)), mul(d, 0.7)), [0, 0, 0.25]));
+      g.seed = rng.u(); g.quad(sub(sub(p, X), Y), sub(add(p, X), Y), add(add(p, X), Y), add(sub(p, X), Y), [(col[0] + y) * ao, (col[1] + 0.5 * y) * ao, col[2] * ao], [-1, -1, 1, 1], nn);
+    }
+  });
+  g.seed = 0;
+}
 const LEAF = [[0.27, 0.44, 0.20], [0.33, 0.48, 0.22], [0.24, 0.40, 0.22], [0.40, 0.50, 0.24]];
 // The first three draws fix trunk height, crown radius and trunk radius.
 function addTree(w, x, y, rng, conifers = 0) {
@@ -402,8 +424,15 @@ function addTree(w, x, y, rng, conifers = 0) {
     for (let k = 0; k < 4; k++) tiers.push(Object.assign({ type: 'cone', cx: x, cy: y, r: R * (1 - 0.2 * k), z0: z + 1.1 + (H - 1.1) * 0.2 * k, z1: z + 1.1 + (H - 1.1) * (0.4 + 0.2 * k), hide: true }, { br: R * (1 - 0.2 * k) }));
     w.objs.push(hidden(mkCyl(x, y, 0.18, z - 0.5, z + 2, bark)), ...tiers);
     w.models.push((g) => {
-      g.k = KIND.plain; g.cyl(x, y, 0.2, 0.15, z - 0.3, z + 2, bark, 7); g.k = KIND.leaf; g.seed = q.u();
-      for (const t of tiers) g.tube([x, y, t.z0], [x, y, t.z1], t.r, 0.02, col.map((c) => c * (0.9 + 0.2 * q.u())), 11);
+      g.k = KIND.bark; g.cyl(x, y, 0.22, 0.15, z - 0.3, z + 2, bark, 7); const far = lod(w, x, y, 32);
+      for (const t of tiers) {
+        const tc = col.map((c) => c * (1.35 + 0.25 * q.u())), H1 = t.z1 - t.z0, N = Math.round((far ? 14 : 85) * t.r); g.k = KIND.plain; g.tube([x, y, t.z0 + 0.1], [x, y, t.z1], 0.62 * t.r, 0.02, tc.map((c) => c * 0.5), 8); g.k = KIND.leaves;
+        for (let i = 0; i < N; i++) { // drooping boughs
+          const f = 1 - Math.sqrt((i + 0.5) / N), a = i * 2.39996 + 0.4 * q.u(), c = Math.cos(a), s = Math.sin(a), R0 = t.r * (1 - f) * 1.02 + 0.05, zz = t.z0 + f * H1, hw = (far ? 0.42 : 0.30) * (0.8 + 0.4 * q.u()), L1 = Math.min(R0, far ? 0.9 : 0.75), ao = 0.7 + 0.5 * q.u(), rise = (0.05 + 0.55 * q.u()) * L1;
+          const A = [x + c * R0, y + s * R0, zz - 0.06], B = [x + c * (R0 - L1), y + s * (R0 - L1), zz + rise];
+          g.seed = q.u(); g.quad([A[0] + s * hw, A[1] - c * hw, A[2]], [A[0] - s * hw, A[1] + c * hw, A[2]], [B[0] - s * hw, B[1] + c * hw, B[2]], [B[0] + s * hw, B[1] - c * hw, B[2]], tc.map((v) => v * ao), [-1, -1, 1, 1], mul([c * 0.8, s * 0.8, 0.6], 1));
+        }
+      }
       g.seed = 0;
     });
     return;
@@ -416,17 +445,18 @@ function addTree(w, x, y, rng, conifers = 0) {
   for (const c of cl) w.objs.push(hidden(mkSph(...c, col)));
   w.models.push((g) => {
     const q2 = makeRng(Math.floor(x * 31 + y * 17) >>> 0);
-    g.k = KIND.plain; g.cyl(x, y, tr0 * 1.15, tr0 * 0.7, z - 0.3, zc, bark, 8);
-    for (const c of cl.slice(1, 5)) g.tube([x, y, z + h * 0.72], [c[0], c[1], c[2] - 0.2 * r], tr0 * 0.4, tr0 * 0.15, bark, 5, false);
-    g.k = KIND.leaf; g.seed = q2.u();
-    const far = lod(w, x, y, 32); for (const c of cl) g.blob(...c, col.map((v) => v * (0.88 + 0.24 * q2.u())), q2, 0.09, far ? 7 : 11, far ? 5 : 7);
-    g.seed = 0;
+    const far = lod(w, x, y, 32), dark = col.map((v) => v * 0.42);
+    g.k = KIND.bark; g.tube([x, y, z - 0.3], [x, y, z + 0.45], tr0 * 1.7, tr0 * 1.1, bark, far ? 6 : 10, false); g.tube([x, y, z + 0.45], [x, y, zc], tr0 * 1.1, tr0 * 0.6, bark, far ? 6 : 10, false);
+    for (const c of cl.slice(1, far ? 4 : 7)) g.tube([x, y, z + h * 0.72], [c[0], c[1], c[2] - 0.1 * r], tr0 * 0.45, tr0 * 0.15, bark, 5, false);
+    // Dark cores close the view through the crown.
+    g.k = KIND.leaf; for (const c of cl) g.blob(c[0], c[1], c[2], 0.72 * c[3], dark, q2, 0.09, 6, 4);
+    foliage(g, cl, col, q2, far ? 110 : 420, far ? 0.34 * r : 0.17 * r + 0.10);
   });
 }
 function addBush(w, x, y, r, rng) {
   const z = w.T.h(x, y), col = LEAF[Math.floor(rng.u() * LEAF.length)], q = Math.floor(rng.u() * 1e6);
   w.objs.push(hidden(mkSph(x, y, z + 0.4 * r, r, col)));
-  w.models.push((g) => { g.k = KIND.leaf; g.blob(x, y, z + 0.4 * r, r, col, makeRng(q), 0.1); });
+  w.models.push((g) => { const r2 = makeRng(q), c = [x, y, z + 0.4 * r, r]; g.k = KIND.leaf; g.blob(c[0], c[1], c[2], 0.8 * r, col.map((v) => v * 0.45), r2, 0.1, 7, 5); foliage(g, [c], col, r2, lod(w, x, y, 32) ? 30 : 110, 0.22 * r + 0.08); });
 }
 function addRock(w, x, y, r, rng) {
   const z = w.T.h(x, y) - 0.3 * r, q = Math.floor(Math.abs(x * 911 + y * 313)), c = 0.9 + 0.2 * rng.u();
@@ -510,7 +540,7 @@ function addPlanter(w, x, y, yaw, rng) {
   for (const e of [-0.4, 0.4]) w.objs.push(hidden(mkSph(x + c * e, y + s * e, z + 0.68, 0.33, COL.canopy)));
   w.models.push((g) => {
     const r = makeRng(q); g.at(x, y, z, yaw); g.k = KIND.plaster; g.box(0, 0, 0, 1.5, 0.6, 0.55, [0.60, 0.58, 0.55], [0.28, 0.22, 0.17]);
-    g.k = KIND.leaf; for (const e of [-0.4, 0.4]) g.blob(e, 0, 0.68, 0.33, LEAF[Math.floor(r.u() * 4)], r, 0.12, 8, 5);
+    g.k = KIND.leaf; for (const e of [-0.4, 0.4]) { const c = LEAF[Math.floor(r.u() * 4)]; g.k = KIND.leaf; g.blob(e, 0, 0.68, 0.27, c.map((v) => v * 0.5), r, 0.12, 7, 5); foliage(g, [[e, 0, 0.68, 0.33]], c, r, 34, 0.14); }
     g.k = KIND.plain; for (let k = 0; k < 9; k++) g.blob(-0.65 + 1.3 * r.u(), -0.25 + 0.5 * r.u(), 0.82 + 0.15 * r.u(), 0.05, [0.85, 0.25 + 0.5 * r.u(), 0.35], r, 0, 5, 3);
     g.at();
   });

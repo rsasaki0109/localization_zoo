@@ -459,7 +459,8 @@ function addCar(w, x, y, yaw, rng) {
   const r = rng.u(), m = CARS[r < 0.34 ? 'hatch' : r < 0.52 ? 'sedan' : r < 0.74 ? 'wagon' : r < 0.92 ? 'suv' : 'van'], paint = PAINT[Math.floor(rng.u() * PAINT.length)];
   const z = w.T.h(x, y);
   w.objs.push(...carBoxes(m, x, y, z, yaw, paint).map(hidden));
-  w.models.push((g) => { g.at(x, y, z, yaw); contact(g, w.T, x, y, yaw, m.L + 0.7, m.W + 0.7); g.at(x, y, z, yaw); drawCar(g, m, paint, lod(w, x, y, 14)); g.at(); });
+  w.models.push((g) => { contact(g, w.T, x, y, yaw, m.L + 0.7, m.W + 0.7); });
+  w.models.push(Object.assign((g, far) => { g.at(x, y, z, yaw); drawCar(g, m, paint, far); g.at(); }, { near: !lod(w, x, y, 14) })); // near: also has a detailed version
 }
 
 // ================================================================ vegetation

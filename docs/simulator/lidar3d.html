@@ -1398,7 +1398,7 @@ function makeRenderer(cv) {
   };
   const mesh = prog(VS_MESH, FS_MESH), pt = prog(VS_PT, FS_PT), smp = prog(VS_SM, FS_SM), sky = prog(VS_SKY, FS_SKY);
   const buf = () => gl.createBuffer(), I4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  const st = { mesh: { b: buf(), i: buf(), count: 0 }, ghost: { b: buf(), i: buf(), count: 0 }, shade: { b: buf(), i: buf(), count: 0 }, car: { b: buf(), i: buf(), count: 0 }, quad: buf(), dyn: { p: buf(), c: buf() }, smN: 0, lm: I4, pool: new Map(), actors: [], carN: 0, cm: I4, ci: I4 };
+  const st = { mesh: { b: buf(), i: buf(), count: 0 }, ghost: { b: buf(), i: buf(), count: 0 }, shade: { b: buf(), i: buf(), count: 0 }, car: { b: buf(), i: buf(), count: 0 }, quad: buf(), dyn: { p: buf(), c: buf() }, smN: 0, lm: I4, pool: new Map(), actors: [], carN: 0, tiles: [], drawn: 0, cm: I4, ci: I4 };
   gl.bindBuffer(gl.ARRAY_BUFFER, st.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), gl.STATIC_DRAW);
   const SUN = mul([0.52, 0.33, 0.79], 1 / norm([0.52, 0.33, 0.79]));
   const bind = (prg, name, b, data, usage) => {
@@ -1406,16 +1406,44 @@ function makeRenderer(cv) {
     if (data) gl.bufferData(gl.ARRAY_BUFFER, data, usage);
     gl.enableVertexAttribArray(prg.a[name]); gl.vertexAttribPointer(prg.a[name], 3, gl.FLOAT, false, 0, 0);
   };
+  // The static scene is cut into square tiles, so that only those in view are drawn. Its triangles come in three classes:
+  // 0 always drawn, 1 detailed and 2 simple versions of the same models, chosen by the distance of the tile.
+  const TILE = 32, DETAIL = 50;
+  const tileUp = (g, cls) => {
+    const n = g.ni / 3, key = new Int32Array(n), cells = new Map(), ix = g.ix, f = g.f32; let c = 0;
+    for (let t = 0; t < n; t++) {
+      while (t * 3 >= cls[c][0]) c++;
+      const a = ix[t * 3] * 7, b = ix[t * 3 + 1] * 7, d = ix[t * 3 + 2] * 7, k = cls[c][1] * 1e6 + (Math.floor((f[a] + f[b] + f[d]) / 3 / TILE) + 500) * 1000 + Math.floor((f[a + 1] + f[b + 1] + f[d + 1]) / 3 / TILE) + 500;
+      let q = cells.get(k); if (!q) cells.set(k, q = { cls: cls[c][1], n: 0, at: 0, lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] });
+      for (const v of [a, b, d]) for (let i = 0; i < 3; i++) { const u = f[v + i]; if (u < q.lo[i]) q.lo[i] = u; if (u > q.hi[i]) q.hi[i] = u; }
+      q.n += 3; key[t] = k;
+    }
+    let at = 0; const out = new Uint32Array(g.ni);
+    const tiles = [...cells.keys()].sort((a, b) => a - b).map((k) => { const q = cells.get(k); q.from = q.at = at; at += q.n; return q; });
+    for (let t = 0; t < n; t++) { const q = cells.get(key[t]); out[q.at++] = ix[t * 3]; out[q.at++] = ix[t * 3 + 1]; out[q.at++] = ix[t * 3 + 2]; }
+    st.tiles = tiles; g.ix = out;
+  };
+  // Index ranges [from, count] of the tiles that touch the view frustum; without mvp, everything in detail.
+  const visible = (mvp, eye) => {
+    const out = [], planes = [];
+    if (mvp) for (let i = 0; i < 3; i++) for (const s of [1, -1]) planes.push([0, 1, 2, 3].map((k) => mvp[k * 4 + 3] + s * mvp[k * 4 + i]));
+    for (const q of st.tiles) {
+      if (q.cls && (!mvp ? q.cls === 2 : (Math.hypot(...[0, 1, 2].map((i) => Math.max(q.lo[i] - eye[i], 0, eye[i] - q.hi[i]))) < DETAIL) !== (q.cls === 1))) continue;
+      if (planes.some((p) => p[0] * (p[0] > 0 ? q.hi : q.lo)[0] + p[1] * (p[1] > 0 ? q.hi : q.lo)[1] + p[2] * (p[2] > 0 ? q.hi : q.lo)[2] + p[3] < 0)) continue;
+      const l = out[out.length - 1]; if (l && l[0] + l[1] === q.from) l[1] += q.n; else out.push([q.from, q.n]);
+    }
+    return out;
+  };
   const upload = (m, g) => {
     gl.bindBuffer(gl.ARRAY_BUFFER, m.b); gl.bufferData(gl.ARRAY_BUFFER, g.data(), gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, g.indices(), gl.STATIC_DRAW); m.count = g.ni;
   };
-  const drawBuf = (m, prg = mesh) => {
+  const drawBuf = (m, prg = mesh, ranges = [[0, m.count]]) => {
     if (!m.count) return;
     gl.bindBuffer(gl.ARRAY_BUFFER, m.b); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i);
     const at = (n, k, type, nrm, off) => { gl.enableVertexAttribArray(prg.a[n]); gl.vertexAttribPointer(prg.a[n], k, type, nrm, 28, off); };
     at('p', 3, gl.FLOAT, false, 0); at('n', 4, gl.BYTE, true, 12); at('c', 4, gl.UNSIGNED_BYTE, true, 16); at('uv', 2, gl.FLOAT, false, 20);
-    gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
+    for (const [from, n] of ranges) { gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4); st.drawn += n / 3; }
     for (const n of ['n', 'c', 'uv']) gl.disableVertexAttribArray(prg.a[n]);
   };
   const drawMesh = (mvp, eye, bg, fog0, fogR, tgt, inCar) => {
@@ -1427,7 +1455,7 @@ function makeRenderer(cv) {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, st.ctex || null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex || null);
     // The offset keeps points and lines on a surface visible; the camera view has none.
     if (!inCar) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); }
-    drawBuf(st.mesh);
+    drawBuf(st.mesh, mesh, visible(mvp, eye));
     if (st.shade.count) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); drawBuf(st.shade); gl.depthMask(true); gl.disable(gl.BLEND); }
     gl.disable(gl.POLYGON_OFFSET_FILL);
   };
@@ -1446,19 +1474,20 @@ function makeRenderer(cv) {
   };
   const modelOf = ({ R, t }) => new Float32Array([R[0], R[3], R[6], 0, R[1], R[4], R[7], 0, R[2], R[5], R[8], 0, t[0], t[1], t[2], 1]);
   // Moving objects: one mesh per kind of object, drawn with the object's own matrix.
-  const meshOf = (a) => {
-    let m = st.pool.get(a.key);
+  const meshOf = (a, far) => {
+    const key = far ? a.key + '~' : a.key; let m = st.pool.get(key);
     if (!m) {
-      const g = new Geo(1 << 9), q = new Geo(8); a.mesh(g); m = { b: buf(), i: buf(), count: 0, shade: { b: buf(), i: buf(), count: 0 } }; upload(m, g);
+      const g = new Geo(1 << 9), q = new Geo(8); a.mesh(g, far); m = { b: buf(), i: buf(), count: 0, shade: { b: buf(), i: buf(), count: 0 } }; upload(m, g);
       if (a.L) { const l = a.L / 2 + 0.35, b = a.W / 2 + 0.35; q.k = KIND.blob; q.quad([-l, -b, 0.065], [l, -b, 0.065], [l, b, 0.065], [-l, b, 0.065], [0.03, 0.03, 0.04], [-1, -1, 1, 1]); upload(m.shade, q); }
-      st.pool.set(a.key, m);
+      st.pool.set(key, m);
     }
     return m;
   };
   const setActors = (tr, t) => {
     st.actors = [...tr.actors.filter((a) => Math.hypot(a.x - t[0], a.y - t[1]) < 200), ...tr.lamps().filter((a) => Math.hypot(a.x - t[0], a.y - t[1]) < 120)].map((a) => {
       const [gx, gy] = a.lane ? tr.w.T.grad(a.x, a.y) : [0, 0], c = Math.cos(a.yaw), s = Math.sin(a.yaw); let f = [c, s, gx * c + gy * s], n = [-gx, -gy, 1]; f = mul(f, 1 / norm(f)); n = mul(n, 1 / norm(n)); const l = cross(n, f);
-      return { m: meshOf(a), d: Math.hypot(a.x - t[0], a.y - t[1]), M: new Float32Array([...f, 0, ...l, 0, ...n, 0, a.x, a.y, a.z, 1]) };
+      const d = Math.hypot(a.x - t[0], a.y - t[1]);
+      return { m: meshOf(a, a.far && d > DETAIL ? 1 : 0), d, M: new Float32Array([...f, 0, ...l, 0, ...n, 0, a.x, a.y, a.z, 1]) };
     });
   };
   const drawActors = () => {
@@ -1499,7 +1528,7 @@ function makeRenderer(cv) {
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
       gl.bindTexture(gl.TEXTURE_2D, null); gl.viewport(0, 0, N, N); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
       gl.useProgram(smp.p); gl.uniformMatrix4fv(smp.u.mvp, false, m);
-      for (const q of [st.mesh, st.ghost]) drawBuf(q, smp);
+      drawBuf(st.mesh, smp, visible()); drawBuf(st.ghost, smp);
       st.smN = N;
     } else st.smN = 0;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1513,7 +1542,7 @@ function makeRenderer(cv) {
     upload(st.car, g);
   }
   const R3 = {
-    gl, tris: () => st.mesh.count / 3, setActors,
+    gl, tris: () => st.mesh.count / 3, drawn: () => { const n = st.drawn; st.drawn = 0; return n; }, setActors,
     // The scene from the car's left camera, drawn into a corner of the canvas and copied to a 2D context.
     camera(pose, ctx, W, H) {
       const w = Math.min(cv.width, Math.round(W)), h = Math.min(cv.height, Math.round(w * CAM.H / CAM.W));
@@ -1536,7 +1565,9 @@ function makeRenderer(cv) {
         const [col, k] = (world.groundAt && world.groundAt(x + st2 / 2, y + st2 / 2)) || [world.ground, world.gk || 0];
         solid.k = k; solid.quad(...v, col, null, v.map((p) => gn(p[0], p[1])));
       }
-      for (const f of world.models) f(solid);
+      const cls = [], mark = (c) => { if (cls.length && cls[cls.length - 1][1] === c) cls[cls.length - 1][0] = solid.ni; else cls.push([solid.ni, c]); };
+      mark(0);
+      for (const f of world.models) if (f.near) { f(solid, 0); mark(1); f(solid, 1); mark(2); } else { f(solid, 1); mark(0); }
       for (const o of world.objs) {
         if (o.type === 'wall' || o.hide) continue;
         const g = o.ghost ? ghost : solid;
@@ -1545,11 +1576,12 @@ function makeRenderer(cv) {
         else if (o.type === 'cyl') g.cyl(o.cx, o.cy, o.r, o.r, o.z0, o.z1, o.col);
         else g.blob(o.cx, o.cy, o.cz, o.r, o.col, makeRng(1), 0);
       }
+      mark(0); tileUp(solid, cls);
       for (const [m, g] of [[st.mesh, solid], [st.ghost, ghost], [st.shade, shade]]) upload(m, g);
       shadowMap(world);
     },
     draw(cam, layers, pose, cutaway) {
-      const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 2 : 4), r = cv.getBoundingClientRect(); // phones: at most 2 pixels per point
       const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
       if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
       carShadow(pose);

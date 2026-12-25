@@ -16,7 +16,7 @@ function makeCarActor(rng, bus) {
     return { L: 11.6, W: 2.5, key: `bus${c}`, mesh: (g) => drawBus(g, BUS_PAINT[c]), objs: (a) => [mkBox(a.x, a.y, a.z + 0.3, 11.6, 2.5, 2.75, a.yaw, METAL)], lm: boxMarks(rng, 0, 0.3, 11.6, 2.5, 2.75) };
   }
   const r = rng.u(), t = r < 0.34 ? 'hatch' : r < 0.52 ? 'sedan' : r < 0.74 ? 'wagon' : r < 0.92 ? 'suv' : 'van', m = CARS[t], p = Math.floor(rng.u() * PAINT.length), x0 = (m.xa + m.xb) / 2, x1 = (m.xc + m.xd) / 2;
-  return { L: m.L, W: m.W, key: t + p, mesh: (g) => drawCar(g, m, PAINT[p]), objs: (a) => carBoxes(m, a.x, a.y, a.z, a.yaw, PAINT[p]),
+  return { L: m.L, W: m.W, key: t + p, mesh: (g, far) => drawCar(g, m, PAINT[p], far), far: true, objs: (a) => carBoxes(m, a.x, a.y, a.z, a.yaw, PAINT[p]),
     lm: [...boxMarks(rng, 0, 0.22, m.L * 0.97, m.W * 0.96, m.belt - 0.25), ...boxMarks(rng, (x0 + x1) / 2, m.belt - 0.05, x1 - x0, m.W * 0.8, m.H - m.belt + 0.04)] };
 }
 function makeWalker(rng) {

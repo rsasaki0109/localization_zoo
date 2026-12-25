@@ -210,6 +210,7 @@
           <label class="row">Wrong matches<input id="wrong" type="range" min="0" max="0.6" step="0.05" value="0.1"><output></output></label>
           <label class="row">Baseline (m)<input id="baseline" type="range" min="0.1" max="1" step="0.02" value="0.54"><output></output></label>
           <label class="check"><input id="ransac" type="checkbox" checked> RANSAC outlier rejection</label>
+          <label class="check"><input id="refine" type="checkbox" checked> Refine motion and points together</label>
         </div>
       </div>
 
@@ -691,7 +692,7 @@ function readParams() {
   P.seed = Math.max(1, parseInt($('seed').value, 10) || 1);
   P.chan = parseInt($('chan').value, 10); P.hres = parseFloat($('hres').value);
   P.metric = $('metric').value; P.distort = $('distort').checked; P.deskew = $('deskew').checked;
-  P.adaptive = $('adaptive').checked; P.ransac = $('ransac').checked; P.follow = $('follow').checked; P.showmap = $('showmap').checked; P.showscan = $('showscan').checked; P.env = $('env').value;
+  P.adaptive = $('adaptive').checked; P.ransac = $('ransac').checked; P.refine = $('refine').checked; P.follow = $('follow').checked; P.showmap = $('showmap').checked; P.showscan = $('showscan').checked; P.env = $('env').value;
 }
 let S = null;
 
@@ -1104,6 +1105,36 @@ function voSolve(M0, ms, iters) {
   }
   return M;
 }
+// Two-frame bundle adjustment: minimises the reprojection error in both stereo pairs over the motion and the points
+// (eliminated by a Schur complement). voSolve takes the points of the previous frame as exact, which biases the motion.
+function voRefine(M0, ms) {
+  let M = M0; const b = P.baseline, I = Pose.I(), Y = ms.map((m) => m.X);
+  const jac = (X) => { const f = CAM.f / X[0]; return [[f * X[1] / X[0], -f, 0], [f * X[2] / X[0], 0, -f], [f * (X[1] + b) / X[0], -f, 0]]; };
+  for (let it = 0; it < 8; it++) {
+    const H = new Float64Array(36), g = new Float64Array(6), Rt = tr(M.R), rows = [];
+    ms.forEach((m, n) => {
+      const e1 = voResidual(I, { X: Y[n], z: m.z0 }, b), e2 = voResidual(M, { X: Y[n], z: m.z }, b);
+      if (!e1 || !e2) return;
+      const r2 = norm(e2.r), w = r2 > 1.5 ? 1.5 / r2 : 1, A = jac(Y[n]), D = jac(e2.X), C = new Float64Array(9), c = [0, 0, 0], G = Array.from({ length: 6 }, () => [0, 0, 0]);
+      for (let q = 0; q < 3; q++) {
+        const a = A[q], B = mv(Rt, D[q]), J = [...D[q], ...cross(e2.X, D[q])];
+        for (let i = 0; i < 3; i++) { c[i] += a[i] * e1.r[q] + w * B[i] * e2.r[q]; for (let j = 0; j < 3; j++) C[i * 3 + j] += a[i] * a[j] + w * B[i] * B[j]; }
+        for (let i = 0; i < 6; i++) { g[i] -= w * J[i] * e2.r[q]; for (let j = 0; j < 3; j++) G[i][j] += w * J[i] * B[j]; for (let j = 0; j < 6; j++) H[i * 6 + j] += w * J[i] * J[j]; }
+      }
+      const K = G.map((v) => solveN(C, v, 3)), k0 = solveN(C, c, 3);
+      if (!k0 || K.some((v) => !v)) return;
+      for (let i = 0; i < 6; i++) { g[i] += dot(G[i], k0); for (let j = 0; j < 6; j++) H[i * 6 + j] -= dot(G[i], K[j]); }
+      rows.push([n, k0, K]);
+    });
+    const dx = solveN(H, g, 6);
+    if (!dx || !dx.every(Number.isFinite) || Math.hypot(...dx) > 1) return M0;
+    for (const [n, k0, K] of rows) { const y = Y[n].slice(); for (let i = 0; i < 3; i++) { y[i] -= k0[i]; for (let j = 0; j < 6; j++) y[i] -= K[j][i] * dx[j]; } if (y[0] > 0.5) Y[n] = y; }
+    const dR = expSO3([dx[3], dx[4], dx[5]]);
+    M = { R: orthonormalize(mm(dR, M.R)), t: add(mv(dR, M.t), [dx[0], dx[1], dx[2]]) };
+    if (Math.hypot(...dx) < 1e-6) break;
+  }
+  return M;
+}
 function visualOdom() {
   const V = S.vo, t0 = performance.now(), b = P.baseline;
   const obs = camObserve();
@@ -1118,7 +1149,7 @@ function visualOdom() {
     // A wrong match lands anywhere in the image, at a random depth. The stored observation stays right.
     let z = o.z;
     if (rng.u() < P.wrong) { const u = rng.u() * CAM.W; z = [u, rng.u() * CAM.H, u - CAM.f * b / (4 + 40 * rng.u())]; }
-    ms.push({ X, z, o });
+    ms.push({ X, z, o, z0: q.z });
   }
   const inl = (M) => ms.filter((m) => { const e = voResidual(M, m, b); return e && norm(e.r) < 3 + 3 * P.pnoise; });
   let M = null, set = ms;
@@ -1136,6 +1167,7 @@ function visualOdom() {
     if (set.length >= 6) M = voSolve(V.M, set, 10);
     if (M && P.ransac) { set = inl(M); M = set.length >= 6 ? voSolve(M, set, 10) : null; }
   }
+  if (M && P.refine) M = voRefine(M, set);
   if (V.init) {
     if (M) V.M = M; else { V.lost++; set = []; } // no estimate: keep the last motion
     V.pose = Pose.compose(V.pose, Pose.inv(V.M));

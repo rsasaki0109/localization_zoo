@@ -171,7 +171,8 @@
           <label class="row">Speed (m/s)<input id="speed" type="range" min="2" max="20" step="0.5" value="8"><output></output></label>
           <label class="row">Sim rate (×real time)<input id="rate" type="range" min="0.5" max="4" step="0.5" value="1"><output></output></label>
           <label class="row">Random seed<input id="seed" type="number" min="1" max="99999" value="7"><output></output></label>
-          <p class="note">Seed and scenario restart the run. Sensor changes apply from the next sweep.</p>
+          <label class="row">Moving traffic (×)<input id="traffic" type="range" min="0" max="3" step="0.5" value="1"><output></output></label>
+          <p class="note">Traffic, seed and scenario restart the run. Sensor changes apply from the next sweep.</p>
         </div>
         <div class="panel">
           <h3>LiDAR</h3>
@@ -238,6 +239,7 @@
     </main>
 
     <script src="scene3d.js"></script>
+    <script src="traffic.js"></script>
     <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -564,7 +566,7 @@ function buildOsm(d, rng) {
       }
     }
   });
-  return Object.assign(w, { B, T, ground: [0.60, 0.59, 0.55], gk: KIND.asphalt, html });
+  return Object.assign(w, { B, T, ground: [0.60, 0.59, 0.55], gk: KIND.asphalt, html, route: { lead: 1, walk: [6.6, 7.4, 5.8, 8.4, 5.0], inside: inBuilding } });
 }
 const OSM_LOADING = {};
 function loadOsm(key) {
@@ -584,8 +586,10 @@ const ENVS = {
     build(rng) {
       const streets = [-90, -10, 70, 150, 230, 310], B = [-95, -95, 315, 315];
       const T = new Terrain((x, y) => 0.025 * y + 1.5 * Math.sin(x / 70), B, 2);
-      const wps = [[-10, -10], [230, -10], [230, 70], [70, 70], [70, 230], [-10, 230]];
-      const w = { objs: [], models: [], T, wps, B, ground: [0.64, 0.62, 0.58], gk: KIND.paving };
+      const loop = [[-10, -10], [230, -10], [230, 70], [70, 70], [70, 230], [-10, 230]];
+      const wps = [[-1, -1], [1, -1], [1, 1], [1, 1], [1, 1], [-1, 1]].map(([a, b], i) => [loop[i][0] + LANE * a, loop[i][1] + LANE * b]); // the right-hand lane
+      wps.splice(3, 1, ...[0, 1, 2, 3, 4].map((k) => [78.4 - 6 * Math.sin(k * Math.PI / 8), 78.4 - 6 * Math.cos(k * Math.PI / 8)])); // the one right turn, rounded
+      const w = { loop, objs: [], models: [], T, wps, B, ground: [0.64, 0.62, 0.58], gk: KIND.paving };
       buildCity(w, streets, rng);
       return w;
     },
@@ -624,7 +628,7 @@ const ENVS = {
         if (q < 0.55) addBush(w, x, y, 0.4 + 0.5 * rd.u(), rd); else if (q < 0.72) addBench(w, x, y, yaw + (side > 0 ? 0 : Math.PI)); else if (q < 0.85) addLamp(w, x, y, yaw - side * Math.PI / 2, 4.2);
       }
       w.models.push((g) => { g.k = KIND.asphalt; for (let i = 0; i < path.length; i++) g.strip(T, path[i], path[(i + 1) % path.length], 1.9, 0.05, [0.62, 0.54, 0.42], 0.15, 1); });
-      return Object.assign(w, { B, ground: [0.36, 0.50, 0.26], gk: KIND.grass });
+      return Object.assign(w, { B, ground: [0.36, 0.50, 0.26], gk: KIND.grass, route: { walk: [2.6], walkers: 1 } });
     },
   },
   tunnel: {
@@ -666,7 +670,7 @@ const ENVS = {
         g.k = KIND.paving; g.strip(T, [40, 0], [260, 0], 6, 0.02, [0.60, 0.60, 0.58], 0);
         g.k = KIND.light; for (let x = 44; x < 258; x += 8) for (const y of [-3, 3]) g.quad([x, y + 0.2, 6.97], [x + 3, y + 0.2, 6.97], [x + 3, y - 0.2, 6.97], [x, y - 0.2, 6.97], [1, 0.95, 0.80]);
       });
-      return Object.assign(w, { B, ground: [0.40, 0.48, 0.32], gk: KIND.grass });
+      return Object.assign(w, { B, ground: [0.40, 0.48, 0.32], gk: KIND.grass, route: { lead: 1 } });
     },
   },
   karlsruhe: {
@@ -679,7 +683,7 @@ const ENVS = {
 const DT = 0.1, SENSOR_H = 1.8, LOOK = 5, PATH_STEP = 0.5, MIN_R = 1.5, MAX_PER_VOXEL = 20;
 const CHAN = { 16: [-15, 15], 32: [-25, 15], 64: [-25, 3], 128: [-22.5, 22.5] };
 const P = {};
-const sliders = ['speed', 'rate', 'maxr', 'rnoise', 'voxel', 'texture', 'pnoise', 'wrong', 'baseline'];
+const sliders = ['speed', 'rate', 'traffic', 'maxr', 'rnoise', 'voxel', 'texture', 'pnoise', 'wrong', 'baseline'];
 function readParams() {
   for (const id of sliders) { const el = $(id); P[id] = parseFloat(el.value); el.parentElement.querySelector('output').textContent = el.value; }
   P.seed = Math.max(1, parseInt($('seed').value, 10) || 1);
@@ -727,6 +731,7 @@ function reset() {
   S.vo = { pose: S.gt, M: Pose.I(), init: false, obs: new Map(), b: P.baseline, traj: [S.gt.t], lost: 0, nM: 0, nIn: 0, ms: 0, camMs: 0,
     ...makeLandmarks(S.world, S.path, makeRng(P.seed * 32452843 + 5)) };
   S.err = [];
+  S.tr = new Traffic(S.world, S.path, P.traffic, makeRng(P.seed * 49979687 + 11)); S.dyn = [];
   if (S.world.html) $('scenario').innerHTML = S.world.html; else $('scenario').textContent = env.text;
   if (R3) R3.setStatic(S.world);
   if (!P.follow) viewOverview();
@@ -773,16 +778,18 @@ function stepGT() {
   S.gtPrev = S.gt;
   S.gt = vehiclePose(c.x, c.y, c.yaw);
   S.dist += norm(sub(S.gt.t, S.gtPrev.t));
+  S.tr.step(DT, { x: c.x, y: c.y, yaw: c.yaw, v, top: 1.3 * P.speed, idx: c.idx });
 }
 
 // ================================================================ ray casting
-// Returns cast(o, d): distance to the first surface within maxR, for origins within `travel` metres of o0.
+// Returns cast(o, d, ago): distance to the first surface within maxR, for origins within `travel` metres of o0.
+// Moving objects (with a velocity v) are met where they were `ago` seconds before the end of the sweep.
 function makeCaster(o0, maxR, travel) {
   // Bin the objects by the azimuth interval they cover, seen from the sensor.
   // Each bin is sorted by a lower bound on the horizontal distance, so a ray stops testing once that bound passes its hit.
-  const NB = 180, bins = Array.from({ length: NB }, () => []), all = [], near = new Float64Array(S.world.objs.length);
-  for (let i = 0; i < S.world.objs.length; i++) {
-    const ob = S.world.objs[i], dx = ob.cx - o0[0], dy = ob.cy - o0[1], D = Math.hypot(dx, dy), br = ob.br + travel;
+  const NB = 180, bins = Array.from({ length: NB }, () => []), all = [], objs = S.world.objs.concat(S.dyn), near = new Float64Array(objs.length);
+  for (let i = 0; i < objs.length; i++) {
+    const ob = objs[i], dx = ob.cx - o0[0], dy = ob.cy - o0[1], D = Math.hypot(dx, dy), br = ob.br + travel + (ob.v ? DT * norm(ob.v) : 0);
     if (D - br > maxR) continue;
     near[i] = D - br;
     all.push(i);
@@ -792,13 +799,13 @@ function makeCaster(o0, maxR, travel) {
     for (let b = b0; b <= b1; b++) bins[((b % NB) + NB) % NB].push(i);
   }
   for (const b of bins) b.sort((i, j) => near[i] - near[j]);
-  const objs = S.world.objs, T = S.world.T;
-  return (o, d) => {
+  const T = S.world.T, hit = (ob, o, d, t, ago) => HIT[ob.type](ob, ob.v && ago > 0 ? add(o, mul(ob.v, ago)) : o, d, t);
+  return (o, d, ago = 0) => {
     let t = T.raycast(o, d, maxR);
     const dxy = Math.hypot(d[0], d[1]);
     const list = dxy < 0.05 ? all : bins[Math.min(NB - 1, Math.floor((Math.atan2(d[1], d[0]) + Math.PI) / (2 * Math.PI) * NB))];
-    if (list === all) for (let j = 0; j < list.length; j++) { const ob = objs[list[j]]; t = HIT[ob.type](ob, o, d, t); }
-    else for (let j = 0; j < list.length && near[list[j]] <= t; j++) { const ob = objs[list[j]]; t = HIT[ob.type](ob, o, d, t); }
+    if (list === all) for (let j = 0; j < list.length; j++) { const ob = objs[list[j]]; t = hit(ob, o, d, t, ago); }
+    else for (let j = 0; j < list.length && near[list[j]] <= t; j++) { const ob = objs[list[j]]; t = hit(ob, o, d, t, ago); }
     return t;
   };
 }
@@ -821,7 +828,7 @@ function lidarSweep() {
     for (let c = 0; c < C; c++) {
       const ds = [ce[c] * ca, ce[c] * sa, se[c]];
       const d = [R[0] * ds[0] + R[1] * ds[1] + R[2] * ds[2], R[3] * ds[0] + R[4] * ds[1] + R[5] * ds[2], R[6] * ds[0] + R[7] * ds[1] + R[8] * ds[2]];
-      const t = cast(o, d);
+      const t = cast(o, d, P.distort ? (1 - s) * DT : 0);
       if (!(t < maxR) || t < MIN_R) continue;
       const r = t + P.rnoise * S.rng.n();
       pts.push([r * ds[0], r * ds[1], r * ds[2], s]);
@@ -1042,24 +1049,23 @@ function camObserve() {
   const V = S.vo, { R, t } = S.gt, Rt = tr(R), b = P.baseline, seen = [];
   const cast = makeCaster(t, CAM.maxD + 1, 0), cells = new Uint8Array(CAM.cols * CAM.rows);
   const cx = Math.floor(t[0] / VO_CELL), cy = Math.floor(t[1] / VO_CELL), k = Math.ceil(CAM.maxD / VO_CELL);
-  for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) {
-    for (const id of V.grid.get(vkey(cx + i, cy + j, 0)) || []) {
-      const lm = V.lms[id];
-      if (lm.r >= P.texture) continue;
-      const c = mv(Rt, sub(lm.p, t));
-      if (c[0] < CAM.minD || c[0] > CAM.maxD) continue;
-      const u = CAM.cx - CAM.f * c[1] / c[0], v = CAM.cy - CAM.f * c[2] / c[0], ur = u - CAM.f * b / c[0];
-      if (ur < 0 || u >= CAM.W || v < 0 || v >= CAM.H) continue;
-      seen.push([V.obs.has(id) ? 0 : 1, lm.r, id, u, v, ur, c[0]]);
-    }
-  }
+  const look = (id, p, r) => {
+    if (r >= P.texture) return;
+    const c = mv(Rt, sub(p, t));
+    if (c[0] < CAM.minD || c[0] > CAM.maxD) return;
+    const u = CAM.cx - CAM.f * c[1] / c[0], v = CAM.cy - CAM.f * c[2] / c[0], ur = u - CAM.f * b / c[0];
+    if (ur < 0 || u >= CAM.W || v < 0 || v >= CAM.H) return;
+    seen.push([V.obs.has(id) ? 0 : 1, r, id, u, v, ur, c[0], p]);
+  };
+  for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) for (const id of V.grid.get(vkey(cx + i, cy + j, 0)) || []) look(id, V.lms[id].p, V.lms[id].r);
+  S.tr.marks(t[0], t[1], CAM.maxD, look);
   // Bucketing: at most perCell features per image cell, tracked ones first; occlusion is only tested for those.
   seen.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
   const obs = new Map(), nz = () => P.pnoise * S.vrng.n();
-  for (const [, , id, u, v, ur, x] of seen) {
+  for (const [, , id, u, v, ur, x, p] of seen) {
     const cell = Math.floor(v / CAM.H * CAM.rows) * CAM.cols + Math.floor(u / CAM.W * CAM.cols);
     if (cells[cell] >= CAM.perCell) continue;
-    const e = sub(V.lms[id].p, t), D = norm(e);
+    const e = sub(p, t), D = norm(e);
     if (cast(t, mul(e, 1 / D)) < D - 0.3) continue;
     cells[cell]++;
     obs.set(id, { z: [u + nz(), v + nz(), ur + nz()], x, st: 0 });
@@ -1143,6 +1149,7 @@ function step() {
   // The chase view turns with the car.
   if (S.frame > 0) { const y0 = S.car.yaw; stepGT(); if (P.follow) cam.yaw += wrap(S.car.yaw - y0); }
   S.gtTraj.push(S.gt.t);
+  S.dyn = S.tr.objs(S.gt.t[0], S.gt.t[1], Math.max(P.maxr, CAM.maxD));
   lidarOdom(lidarSweep());
   visualOdom();
   const e = sub(S.lo.pose.t, S.gt.t);
@@ -1205,12 +1212,12 @@ float leaf(vec2 u, float s, out float id, out float rib){
     if (abs(f.y) < 0.27*(1.0-4.4*f.x*f.x) && dot(u, u) < 0.65+0.35*h2(c+3.0)) { o = 1.0; id = h2(c+5.0); rib = abs(f.y); }
   }
   return o; }
-// The driven car's own shadow map, drawn each frame, and the car frame for the dark patch under it.
-float occC(vec3 q){ return step(q.z-0.006, dot(texture2D(sc, q.xy), vec4(1.0, 1.0/255.0, 1.0/65025.0, 1.0/16581375.0))); }
+// The shadow map of the moving objects, drawn each frame, and the car frame for the dark patch under it.
+float occC(vec3 q){ return step(q.z-0.0008, dot(texture2D(sc, q.xy), vec4(1.0, 1.0/255.0, 1.0/65025.0, 1.0/16581375.0))); }
 float carSh(vec3 n){
   if (scN < 1.0) return 1.0;
   vec3 q = (cm*vec4(vp+n*0.05, 1.0)).xyz*0.5+0.5; if (q.x < 0.01 || q.y < 0.01 || q.x > 0.99 || q.y > 0.99 || q.z > 1.0) return 1.0;
-  float s = 0.0, e = 1.3/scN; for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) s += occC(q+vec3(float(i)*e, float(j)*e, 0.0)); return s/9.0; }
+  float s = 0.0, e = 0.8/scN; for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) s += occC(q+vec3(float(i)*e, float(j)*e, 0.0)); return s/9.0; }
 float occ(vec2 q){ return step(vs.z-0.0012, dot(texture2D(sm, q), vec4(1.0, 1.0/255.0, 1.0/65025.0, 1.0/16581375.0))); }
 float shadow(){
   if (smN < 1.0 || vs.x < 0.0 || vs.y < 0.0 || vs.x > 1.0 || vs.y > 1.0) return 1.0;
@@ -1356,7 +1363,7 @@ function makeRenderer(cv) {
   };
   const mesh = prog(VS_MESH, FS_MESH), pt = prog(VS_PT, FS_PT), smp = prog(VS_SM, FS_SM), sky = prog(VS_SKY, FS_SKY);
   const buf = () => gl.createBuffer(), I4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  const st = { mesh: { b: buf(), i: buf(), count: 0 }, ghost: { b: buf(), i: buf(), count: 0 }, shade: { b: buf(), i: buf(), count: 0 }, car: { b: buf(), i: buf(), count: 0 }, quad: buf(), dyn: { p: buf(), c: buf() }, smN: 0, lm: I4, carN: 0, cm: I4, ci: I4 };
+  const st = { mesh: { b: buf(), i: buf(), count: 0 }, ghost: { b: buf(), i: buf(), count: 0 }, shade: { b: buf(), i: buf(), count: 0 }, car: { b: buf(), i: buf(), count: 0 }, quad: buf(), dyn: { p: buf(), c: buf() }, smN: 0, lm: I4, pool: new Map(), actors: [], carN: 0, cm: I4, ci: I4 };
   gl.bindBuffer(gl.ARRAY_BUFFER, st.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), gl.STATIC_DRAW);
   const SUN = mul([0.52, 0.33, 0.79], 1 / norm([0.52, 0.33, 0.79]));
   const bind = (prg, name, b, data, usage) => {
@@ -1403,9 +1410,33 @@ function makeRenderer(cv) {
     return [tex, fb];
   };
   const modelOf = ({ R, t }) => new Float32Array([R[0], R[3], R[6], 0, R[1], R[4], R[7], 0, R[2], R[5], R[8], 0, t[0], t[1], t[2], 1]);
-  // Shadow of the driven car: a small map that moves with it.
+  // Moving objects: one mesh per kind of object, drawn with the object's own matrix.
+  const meshOf = (a) => {
+    let m = st.pool.get(a.key);
+    if (!m) {
+      const g = new Geo(1 << 9), q = new Geo(8); a.mesh(g); m = { b: buf(), i: buf(), count: 0, shade: { b: buf(), i: buf(), count: 0 } }; upload(m, g);
+      if (a.L) { const l = a.L / 2 + 0.35, b = a.W / 2 + 0.35; q.k = KIND.blob; q.quad([-l, -b, 0.065], [l, -b, 0.065], [l, b, 0.065], [-l, b, 0.065], [0.03, 0.03, 0.04], [-1, -1, 1, 1]); upload(m.shade, q); }
+      st.pool.set(a.key, m);
+    }
+    return m;
+  };
+  const setActors = (tr, t) => {
+    st.actors = [...tr.actors.filter((a) => Math.hypot(a.x - t[0], a.y - t[1]) < 200), ...tr.lamps().filter((a) => Math.hypot(a.x - t[0], a.y - t[1]) < 120)].map((a) => {
+      const [gx, gy] = a.lane ? tr.w.T.grad(a.x, a.y) : [0, 0], c = Math.cos(a.yaw), s = Math.sin(a.yaw); let f = [c, s, gx * c + gy * s], n = [-gx, -gy, 1]; f = mul(f, 1 / norm(f)); n = mul(n, 1 / norm(n)); const l = cross(n, f);
+      return { m: meshOf(a), d: Math.hypot(a.x - t[0], a.y - t[1]), M: new Float32Array([...f, 0, ...l, 0, ...n, 0, a.x, a.y, a.z, 1]) };
+    });
+  };
+  const drawActors = () => {
+    for (const a of st.actors) { gl.uniformMatrix4fv(mesh.u.model, false, a.M); drawBuf(a.m); }
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    for (const a of st.actors) if (a.d < 90 && a.m.shade.count) { gl.uniformMatrix4fv(mesh.u.model, false, a.M); drawBuf(a.m.shade); }
+    gl.depthMask(true); gl.disable(gl.BLEND); gl.uniformMatrix4fv(mesh.u.model, false, I4);
+  };
+  // Shadows of everything that moves: a map of 45 m around the driven car, redrawn once per frame.
   const carShadow = (pose) => {
-    const N = 512, h = 5; let x = cross([0, 0, 1], SUN); x = mul(x, 1 / norm(x)); const y = cross(SUN, x), c = add(pose.t, [0, 0, -0.9]), m = new Float32Array(16), { R, t } = pose;
+    if (st.shadowOf === pose) return;
+    st.shadowOf = pose;
+    const N = matchMedia('(pointer: coarse)').matches ? 1024 : 2048, h = 45; let x = cross([0, 0, 1], SUN); x = mul(x, 1 / norm(x)); const y = cross(SUN, x), c = add(pose.t, [0, 0, -0.9]), m = new Float32Array(16), { R, t } = pose;
     [x, y, SUN].forEach((a, i) => { const s = (i === 2 ? -1 : 1) / h; for (let k = 0; k < 3; k++) m[k * 4 + i] = a[k] * s; m[12 + i] = -dot(a, c) * s; });
     m[15] = 1; st.cm = m;
     st.ci = new Float32Array([R[0], R[1], R[2], 0, R[3], R[4], R[5], 0, R[6], R[7], R[8], 0, -(R[0] * t[0] + R[3] * t[1] + R[6] * t[2]), -(R[1] * t[0] + R[4] * t[1] + R[7] * t[2]), -(R[2] * t[0] + R[5] * t[1] + R[8] * t[2]), 1]);
@@ -1414,7 +1445,9 @@ function makeRenderer(cv) {
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null);
       gl.viewport(0, 0, N, N); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
-      gl.useProgram(smp.p); gl.uniformMatrix4fv(smp.u.mvp, false, m4.mul(m, modelOf(pose))); drawBuf(st.car, smp); st.carN = N;
+      gl.useProgram(smp.p); gl.uniformMatrix4fv(smp.u.mvp, false, m4.mul(m, modelOf(pose))); drawBuf(st.car, smp);
+      for (const a of st.actors) if (a.d < 50) { gl.uniformMatrix4fv(smp.u.mvp, false, m4.mul(m, a.M)); drawBuf(a.m, smp); }
+      st.carN = N;
     } else st.carN = 0;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   };
@@ -1445,7 +1478,7 @@ function makeRenderer(cv) {
     upload(st.car, g);
   }
   const R3 = {
-    gl, tris: () => st.mesh.count / 3,
+    gl, tris: () => st.mesh.count / 3, setActors,
     // The scene from the car's left camera, drawn into a corner of the canvas and copied to a 2D context.
     camera(pose, ctx, W, H) {
       const w = Math.min(cv.width, Math.round(W)), h = Math.min(cv.height, Math.round(w * CAM.H / CAM.W));
@@ -1456,6 +1489,7 @@ function makeRenderer(cv) {
       const mvp = m4.mul(m4.persp(2 * Math.atan(CAM.H / 2 / CAM.f), CAM.W / CAM.H, 0.3, 1000), m4.lookAt(pose.t, add(pose.t, fwd), up));
       drawSky(fwd, mul(cross(fwd, up), CAM.W / 2 / CAM.f), mul(up, CAM.H / 2 / CAM.f));
       drawMesh(mvp, pose.t, bg, 60, 300, null, true);
+      drawActors();
       drawBuf(st.ghost);
       ctx.drawImage(cv, 0, cv.height - h, w, h, 0, 0, W, H);
     },
@@ -1493,6 +1527,7 @@ function makeRenderer(cv) {
       const vf = mul(sub(cam.target, eye), 1 / cam.dist), vx = cross(vf, [0, 0, 1]), vr = mul(vx, 1 / norm(vx)), th = Math.tan(0.45);
       drawSky(vf, mul(vr, th * W / H), mul(cross(vr, vf), th));
       drawMesh(mvp, eye, bg, Math.max(60, cam.dist), Math.max(400, 4 * cam.dist), cutaway ? pose.t : null);
+      drawActors();
       const t = pose.t;
       gl.uniformMatrix4fv(mesh.u.model, false, modelOf(pose));
       gl.uniform4fv(mesh.u.tgt, [0, 0, 0, 0]);
@@ -1645,6 +1680,7 @@ function draw() {
   if (!S) return;
   if (R3) {
     if (P.follow) cam.target = S.gt.t.slice();
+    R3.setActors(S.tr, S.gt.t);
     drawCam(); // before the main view, which reuses the same WebGL canvas
     const L = S.lo, layers = [];
     // local map
@@ -1695,7 +1731,7 @@ $('play').addEventListener('click', () => { running = !running; $('play').textCo
 $('step').addEventListener('click', () => { step(); draw(); });
 $('reset').addEventListener('click', reset);
 $('overview').addEventListener('click', () => { viewOverview(); draw(); });
-for (const id of ['env', 'seed']) $(id).addEventListener('change', reset);
+for (const id of ['env', 'seed', 'traffic']) $(id).addEventListener('change', reset);
 for (const el of document.querySelectorAll('.controls input, .controls select, #follow, #showmap, #showscan')) {
   el.addEventListener('input', () => { readParams(); if (!running) draw(); });
 }

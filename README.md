@@ -14,6 +14,14 @@
     <img src="https://img.shields.io/badge/License-MIT-yellow" alt="MIT License">
   </p>
   <p align="center">
+    <a href="https://rsasaki0109.github.io/localization_zoo/simulator/lidar3d.html">
+      <img src="docs/assets/simulator3d_city.gif" alt="3D simulator: a car with a LiDAR drives through an invented city with moving cars, buses and pedestrians; the car's camera view is in the corner" width="720">
+    </a>
+  </p>
+  <p align="center">
+    <sub><a href="https://rsasaki0109.github.io/localization_zoo/simulator/lidar3d.html">3D simulator</a>: LiDAR and visual odometry in your browser, in an invented city. Recorded frame by frame, shown at 1.5× speed.</sub>
+  </p>
+  <p align="center">
     <a href="https://rsasaki0109.github.io/localization_zoo/">
       <img src="docs/assets/grid_seq07.png" alt="KITTI seq07 full-sequence trajectory comparison, with paths colored by position error from ground truth and ranked by RPE drift" width="960">
     </a>

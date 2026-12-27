@@ -1140,7 +1140,7 @@ function voRefine(M0, ms) {
 }
 // Does a tracked point move? A static one, triangulated up to WINDOW frames ago and carried along with the estimated
 // poses, is seen again where it is predicted. The Mahalanobis distance weighs the miss with the pixel noise of both frames.
-const VO_WINDOW = 10, VO_CHI2 = 16.3; // 99.9 % of chi-square with 3 degrees of freedom
+const VO_WINDOW = 10, VO_CHI2 = 16.3, VO_MOST = 0.3; // 99.9 % of chi-square with 3 degrees of freedom
 function voMoves(h, pose, z, b) {
   const rel = Pose.between(pose, h.pose), e = voResidual(rel, { X: h.X, z }, b);
   if (!e) return false;
@@ -1191,11 +1191,14 @@ function visualOdom() {
     if (M) V.M = M; else { V.lost++; set = []; } // no estimate: keep the last motion
     V.pose = Pose.compose(V.pose, Pose.inv(V.M));
   }
-  // A lost frame makes the poses useless for this test, so all tracks start afresh.
-  if (V.init && !M) for (const o of obs.values()) o.tr = { h: [], moves: false };
+  if (P.still) {
+    let n = 0, moving = 0;
+    for (const o of obs.values()) if (o.tr.h.length > 1) { n++; if (o.tr.moves || (o.tr.moves = voMoves(o.tr.h[0], V.pose, o.z, b))) moving++; }
+    // If the frame was lost, or many points seem to move, the estimate is to blame rather than the points: all tracks start afresh.
+    if (V.init && (!M || moving > VO_MOST * n)) for (const o of obs.values()) o.tr = { h: [], moves: false };
+  }
   if (P.still) for (const o of obs.values()) {
     const { h } = o.tr, d = o.z[0] - o.z[2], x = CAM.f * b / d;
-    if (h.length > 1 && !o.tr.moves && voMoves(h[0], V.pose, o.z, b)) o.tr.moves = true;
     if (d >= 1) h.push({ X: [x, -(o.z[0] - CAM.cx) * x / CAM.f, -(o.z[1] - CAM.cy) * x / CAM.f], pose: V.pose, b });
     if (h.length > VO_WINDOW) h.shift();
   }

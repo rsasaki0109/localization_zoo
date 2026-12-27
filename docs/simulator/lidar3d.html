@@ -1209,6 +1209,10 @@ function voWindow(frames, tracks) {
     for (const F of frames) if (F.i >= 0) { const d = dx.slice(6 * F.i, 6 * F.i + 6), dR = expSO3([d[3], d[4], d[5]]); F.T = { R: orthonormalize(mm(dR, F.T.R)), t: add(mv(dR, F.T.t), [d[0], d[1], d[2]]) }; }
     if (Math.hypot(...dx) < 1e-4) break;
   }
+  // The result must explain most of what the current frame sees; otherwise the frame-to-frame estimate stands.
+  const now = frames[frames.length - 1]; let seen = 0, off = 0;
+  for (const t of use) { const e = t.e[t.e.length - 1]; if (e.F === now) { const r = voResidual(now.T, { X: t.Y, z: e.z }, e.b); seen++; if (!r || norm(r.r) > 3 + 3 * P.pnoise) off++; } }
+  if (off > VO_MOST * seen) return false;
   for (const F of frames) if (F.i >= 0) F.pose = Pose.inv(F.T);
   // A track that no single static point explains (moving, or a wrong match) is left out from now on: chi-square, four sigma.
   const s2 = Math.max(0.3, P.pnoise) ** 2;
@@ -1272,12 +1276,13 @@ function visualOdom() {
     for (const t of tracks) t.e = t.e.filter((e) => !e.F.gone);
     V.tracks = tracks = tracks.filter((t) => t.e.length);
     if (frames.length > 1 && voWindow(frames, tracks.filter((t) => !t.bad && !(P.still && t.tr.moves)))) V.pose = now.pose;
+    else if (frames.length > 1) { V.frames = []; V.tracks = []; } // start the window afresh
   } else V.frames = V.tracks = undefined;
   if (P.still) {
     let n = 0, moving = 0;
     for (const o of obs.values()) if (o.tr.h.length > 1) { n++; if (o.tr.moves || (o.tr.moves = voMoves(o.tr.h[0], V.pose, o.z, b))) moving++; }
     // If the frame was lost, or many points seem to move, the estimate is to blame rather than the points: all tracks start afresh.
-    if (V.init && (!M || moving > VO_MOST * n)) for (const o of obs.values()) o.tr = { h: [], moves: false };
+    if (V.init && (!M || moving > VO_MOST * n)) { V.frames = V.tracks = undefined; for (const o of obs.values()) o.tr = { h: [], moves: false }; }
   }
   if (P.still) for (const o of obs.values()) {
     const { h } = o.tr, d = o.z[0] - o.z[2], x = CAM.f * b / d;

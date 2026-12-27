@@ -202,6 +202,7 @@
           <label class="row">Map voxel (m)<input id="voxel" type="range" min="0.25" max="2" step="0.05" value="1"><output></output></label>
           <label class="check"><input id="deskew" type="checkbox" checked> Deskew with constant-velocity model</label>
           <label class="check"><input id="adaptive" type="checkbox" checked> Adaptive correspondence threshold</label>
+          <label class="check"><input id="fuse" type="checkbox"> Use the motion from VO (fusion)</label>
           <p class="note">With the adaptive threshold off, the gate is fixed at 1 m and the kernel scale at 0.3 m.</p>
         </div>
         <div class="panel">
@@ -698,7 +699,7 @@ function readParams() {
   P.seed = Math.max(1, parseInt($('seed').value, 10) || 1);
   P.chan = parseInt($('chan').value, 10); P.hres = parseFloat($('hres').value);
   P.metric = $('metric').value; P.distort = $('distort').checked; P.deskew = $('deskew').checked;
-  P.adaptive = $('adaptive').checked; P.ransac = $('ransac').checked; P.refine = $('refine').checked; P.still = $('still').checked; P.follow = $('follow').checked; P.showmap = $('showmap').checked; P.showscan = $('showscan').checked; P.env = $('env').value;
+  P.adaptive = $('adaptive').checked; P.ransac = $('ransac').checked; P.refine = $('refine').checked; P.still = $('still').checked; P.fuse = $('fuse').checked; P.follow = $('follow').checked; P.showmap = $('showmap').checked; P.showscan = $('showscan').checked; P.env = $('env').value;
 }
 let S = null;
 
@@ -896,7 +897,9 @@ function normalOf(L, q) {
   q.n = res;
   return res;
 }
-function icp(L, src, init, maxD, kappa) {
+// With a prior { T, W }, the pose is also drawn to T: W is the information (inverse covariance) of the deviation in the
+// frame of the sensor, translation before rotation, in units where one LiDAR point counts as one.
+function icp(L, src, init, maxD, kappa, prior) {
   let R = init.R.slice(), t = init.t.slice(), H = null, corr = 0;
   const k2 = kappa * kappa;
   for (let it = 0; it < 50; it++) {
@@ -926,8 +929,17 @@ function icp(L, src, init, maxD, kappa) {
       }
     }
     H = Hm;
-    if (corr < 20) break;
+    if (corr < 20 && !prior) break;
     const D = Array.from(Hm);
+    if (prior) {
+      const Rp = tr(prior.T.R), e = [...mv(Rp, sub(t, prior.T.t)), ...logSO3(mm(Rp, R))], J = new Float64Array(36), W = prior.W;
+      const K = mm(Rp, [0, t[2], -t[1], -t[2], 0, t[0], t[1], -t[0], 0]); // −[t]×: the update turns about the origin of the map
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { J[i * 6 + j] = Rp[i * 3 + j]; J[i * 6 + j + 3] = K[i * 3 + j]; J[(i + 3) * 6 + j + 3] = Rp[i * 3 + j]; }
+      for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) {
+        let s = 0; for (let l = 0; l < 6; l++) s += J[l * 6 + i] * W[l * 6 + k];
+        g[i] += s * e[k]; for (let j = 0; j < 6; j++) D[i * 6 + j] += s * J[k * 6 + j];
+      }
+    }
     const lt = 1e-3 * (Hm[0] + Hm[7] + Hm[14]) / 3 + 1e-9, lr = 1e-3 * (Hm[21] + Hm[28] + Hm[35]) / 3 + 1e-9;
     for (let a = 0; a < 3; a++) { D[a * 7] += lt; D[(a + 3) * 7] += lr; }
     const dx = solveN(D, Array.from(g, (x) => -x), 6);
@@ -941,11 +953,12 @@ function icp(L, src, init, maxD, kappa) {
 function lidarOdom(scan) {
   const L = S.lo, t0 = performance.now();
   let frame;
+  const cam = P.fuse && L.init && S.vo.step, guess = cam ? cam.T : L.delta; // motion of the car during the sweep
   if (P.deskew && L.init) {
-    const inv = Pose.inv(L.delta), cache = new Map();
+    const inv = Pose.inv(guess), cache = new Map();
     frame = scan.map((p) => {
       let Ts = cache.get(p[3]);
-      if (!Ts) { Ts = Pose.compose(inv, Pose.scale(L.delta, p[3])); cache.set(p[3], Ts); }
+      if (!Ts) { Ts = Pose.compose(inv, Pose.scale(guess, p[3])); cache.set(p[3], Ts); }
       return Pose.apply(Ts, p);
     });
   } else frame = scan.map((p) => [p[0], p[1], p[2]]);
@@ -953,13 +966,13 @@ function lidarOdom(scan) {
   const frameDs = voxelDown(frame, 0.5 * v), src = voxelDown(frameDs, 1.5 * v);
   L.nPts = scan.length; L.src = src.length;
   if (L.init) {
-    const pred = Pose.compose(L.pose, L.delta);
-    const sigma = P.adaptive ? (L.num ? Math.sqrt(L.sse / L.num) : 2.0) : 1 / 3;
+    const pred = Pose.compose(L.pose, guess);
+    const sigma = P.adaptive ? (L.num ? Math.max(cam ? FUSE_MIN : 0, Math.sqrt(L.sse / L.num)) : 2.0) : 1 / 3;
     L.sigma = sigma;
-    const res = icp(L, src, pred, P.adaptive ? 3 * sigma : 1.0, P.adaptive ? sigma / 3 : 0.3);
+    const res = icp(L, src, pred, P.adaptive ? 3 * sigma : 1.0, P.adaptive ? sigma / 3 : 0.3, cam ? { T: pred, W: cam.W } : null);
     let Tn = res.T;
     L.corr = res.corr;
-    if (res.corr < 20 || !res.H) { Tn = pred; L.ratio = 0; L.weak = 'lost'; } else {
+    if (res.corr < 20 || !res.H) { if (!cam) Tn = pred; L.ratio = 0; L.weak = 'lost'; } else {
       // Translational information after marginalising rotation (Schur complement), with the rotation taken
       // about the sensor rather than the world origin: H_c = Mᵀ H M, M = [[I, [c]×], [0, I]].
       const c = Tn.t, M = new Float64Array(36);
@@ -1224,8 +1237,21 @@ function voWindow(frames, tracks) {
   }
   return true;
 }
+// Information of the last motion for the fusion with the LiDAR, from the inliers. The pixel noise of both frames counts,
+// and one LiDAR point is taken as good to FUSE_SIGMA, which allows for the errors that neighbouring points share.
+// VO predicts so well that the adaptive threshold would shrink until no point finds a partner, hence its lower limit.
+const FUSE_SIGMA = 0.1, FUSE_MIN = 0.1;
+function voInfo(M, ms, b) {
+  const W = new Float64Array(36), k = FUSE_SIGMA ** 2 / (2 * Math.max(0.3, P.pnoise) ** 2);
+  for (const m of ms) {
+    const e = voResidual(M, m, b); if (!e) continue;
+    const { X, f } = e;
+    for (const a of [[f * X[1] / X[0], -f, 0], [f * X[2] / X[0], 0, -f], [f * (X[1] + b) / X[0], -f, 0]]) { const J = [...a, ...cross(X, a)]; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) W[i * 6 + j] += k * J[i] * J[j]; }
+  }
+  return W;
+}
 function visualOdom() {
-  const V = S.vo, t0 = performance.now(), b = P.baseline;
+  const V = S.vo, t0 = performance.now(), b = P.baseline, before = V.pose;
   const obs = camObserve();
   V.camMs = 0.8 * V.camMs + 0.2 * (performance.now() - t0);
   const t1 = performance.now(), ms = [], rng = S.vrng;
@@ -1290,6 +1316,8 @@ function visualOdom() {
     if (d >= 1) h.push({ X: [x, -(o.z[0] - CAM.cx) * x / CAM.f, -(o.z[1] - CAM.cy) * x / CAM.f], pose: V.pose, b });
     if (h.length > VO_WINDOW) h.shift();
   }
+  const F = V.frames; // with a window, the previous pose may have moved too
+  V.step = V.init && M ? { T: Pose.between(F && F.length > 1 ? F[F.length - 2].pose : before, V.pose), W: voInfo(M, set, b) } : null;
   for (const m of ms) m.o.st = 2;
   for (const m of set) m.o.st = 1;
   V.init = true; V.obs = obs; V.b = b; V.nM = ms.length; V.nIn = set.length;
@@ -1302,8 +1330,8 @@ function step() {
   if (S.frame > 0) { const y0 = S.car.yaw; stepGT(); if (P.follow) cam.yaw += wrap(S.car.yaw - y0); }
   S.gtTraj.push(S.gt.t);
   S.dyn = S.tr.objs(S.gt.t[0], S.gt.t[1], Math.max(P.maxr, CAM.maxD));
+  visualOdom(); // first, since the fusion uses its motion; the two have separate random streams
   lidarOdom(lidarSweep());
-  visualOdom();
   const e = sub(S.lo.pose.t, S.gt.t);
   S.err.push([S.dist, norm(e), Math.abs(e[2]), norm(sub(S.vo.pose.t, S.gt.t))]);
   S.frame++;

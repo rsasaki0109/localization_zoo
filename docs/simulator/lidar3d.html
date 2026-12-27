@@ -202,6 +202,7 @@
           <label class="row">Map voxel (m)<input id="voxel" type="range" min="0.25" max="2" step="0.05" value="1"><output></output></label>
           <label class="check"><input id="deskew" type="checkbox" checked> Deskew with constant-velocity model</label>
           <label class="check"><input id="adaptive" type="checkbox" checked> Adaptive correspondence threshold</label>
+          <label class="check"><input id="fuse" type="checkbox"> Use the motion from VO (fusion)</label>
           <p class="note">With the adaptive threshold off, the gate is fixed at 1 m and the kernel scale at 0.3 m.</p>
         </div>
         <div class="panel">
@@ -228,6 +229,7 @@
         <li><b>Constraint ratio.</b> Smallest over largest eigenvalue of the translational information of the ICP Hessian, after marginalising the rotation (Schur complement). Near zero means some direction (shown in the car frame) is not fixed by the sweep.</li>
         <li><b>Camera.</b> Rectified stereo pair with a KITTI-like geometry (1242×375 px, focal length 721 px, baseline 0.54 m, 10 Hz), global shutter, forward-looking, mounted at the LiDAR. It sees landmarks, not pixels: window corners on the facades, and random points on cars, street furniture, the ground, trunks and canopies. Landmarks between 2 and 60 m that are not occluded are measured with Gaussian pixel noise, at most 5 per cell of an 18×5 image grid. Feature detection and matching are not simulated; a chosen share of matches is replaced by random ones. The texture is the same everywhere (also in the tunnel), and there is no blur, glare or darkness.</li>
         <li><b>Visual odometry.</b> First frame to frame: features of the previous frame are triangulated from their disparity, and the 6-DoF motion is found by Gauss-Newton on the reprojection error in both current images (Huber kernel), inside a 3-point RANSAC. By default the motion is then refined together with the points, on the pixels of both frames (two-frame bundle adjustment). A tracked point counts as moving when it is no longer seen where a static point, triangulated up to ten frames earlier, would be; the test weighs the miss with the pixel noise. Moving points, yellow in the camera view, are left out. If more than 30 % of the points seem to move, the estimate is blamed instead and all tracks start afresh. Last, the poses of the last eight frames and all points seen in them are refined together (sliding-window bundle adjustment, oldest pose held); points that no single static position explains are left out, and a result that does not fit what the current frame sees is discarded. With fewer than 6 inliers the frame counts as lost and the last motion is kept. No keyframes, no map beyond the window, no loop closure.</li>
+        <li><b>Fusion (off by default).</b> The LiDAR odometry can use the motion that VO found for the sweep. It then replaces the constant-velocity prediction, also for deskewing, and enters the ICP as a prior, weighted with the information of the VO inliers against 0.1 m per LiDAR point. Directions the LiDAR cannot see are then held by the camera. The adaptive threshold gets a lower limit, because it would otherwise shrink until no point finds a partner. When VO loses a frame, the LiDAR goes on alone. The two sensors are calibrated and synchronized perfectly here, and VO itself does not use the LiDAR. The weight and the limit were chosen on the first 450 sweeps of the city, Karlsruhe and the tunnel with seed 7.</li>
       </ul>
 
       <h2>Things to try</h2>
@@ -235,6 +237,8 @@
         <li><b>Karlsruhe (OpenStreetMap):</b> the straight streets of the city centre are corridors too, milder than the tunnel: the weakest direction is usually <i>forward</i>, and the constraint ratio drops near zero on a few stretches. With the defaults (seed 7, 1500 sweeps, 1.1 km, almost two laps) the LiDAR ATE was 0.50 m, most of it an offset picked up in the first 100 m, where the car pulls away in a narrow street. With <i>Deskew</i> off it was 4.3 m, and with 16 channels, a 0.8° step and 0.05 m noise 1.5 m. With point-to-point (48 m) the estimate got lost within the first 100 m and never recovered.</li>
         <li><b>Long tunnel:</b> once both ends of the 220 m tunnel are out of range, the constraint ratio falls to zero along the forward axis and the LiDAR estimate stops or slides along the tunnel. Nothing pulls it back, so how far it goes is mostly chance: over seeds 1 to 8 the error 283 m into the drive was between 170 m and 710 m (219 m for seed 7). VO, which has texture to look at here, had an ATE of 0.62 m over the whole drive (1500 sweeps, 1.1 km, seed 7), and 0.24 to 1.1 m for seeds 1 to 4.</li>
         <li><b>LiDAR against VO:</b> ATE with the defaults (seed 7, 1500 sweeps, 1.1 km), LiDAR / VO: Karlsruhe 0.50 / 0.68 m, city block 0.15 / 0.62 m, park 0.32 / 0.39 m. VO varied over seeds 1 to 4 from 0.31 to 0.65 m in Karlsruhe, from 0.30 to 0.71 m in the city and from 0.39 to 0.66 m in the park, so only in the city is the LiDAR clearly ahead. The LiDAR matches against a local map of everything within its range, while this VO remembers only eight frames, so part of the gap is the algorithm and not the sensor.</li>
+        <li><b>LiDAR and camera together:</b> turn on <i>Use the motion from VO (fusion)</i>. LiDAR ATE over five seeds (1 to 4 and 7, 1500 sweeps), without and with it: tunnel 204 to 456 m and 0.08 to 0.21 m, Karlsruhe 0.27 to 0.50 m and 0.12 to 0.21 m, park 0.22 to 0.39 m and 0.18 to 0.38 m; it was better in every one of these runs, though in the park often only slightly. In the city, where the LiDAR alone is already good, it was worse in three of five runs (0.10 to 0.29 m instead of 0.11 to 0.18 m).</li>
+        <li><b>Fusion with a weak partner</b> (Karlsruhe, seed 7, 0.21 m with the defaults): with 16 channels, a 0.8° step and 0.05 m noise it was 0.21 m instead of 1.5 m, and with point-to-point 0.77 m instead of 48 m. With texture density 0.06, where VO loses 54 frames, it was 0.20 m. It does not notice when VO is wrong without saying so: with 30 % wrong matches and <i>RANSAC</i> off it was 12 m, against 0.50 m for the LiDAR alone. With <i>Deskew</i> off it did not help either (5.1 m, 4.3 m without fusion).</li>
         <li><b>Breaking VO</b> (Karlsruhe, same run): a 0.12 m baseline raised its ATE from 0.68 m to 0.81 m, and to 2.6 m with <i>Window</i> at 1. With 30 % wrong matches it was 0.78 m, and 16 m with <i>RANSAC</i> off. Texture density 0.1 gave 89 m with 40 lost frames, and 0.06 gave 79 m with 54.</li>
         <li><b>Several frames at once:</b> set <i>Window</i> to 1 for a VO that only chains frame-to-frame motions. ATE over five seeds (1 to 4 and 7), with 1 and with 8 frames: city 0.55 to 0.83 m and 0.30 to 0.71 m, city with three times the traffic 0.40 to 0.94 m and 0.25 to 0.54 m, park 0.46 to 0.84 m and 0.39 to 0.66 m, tunnel 0.37 to 1.1 m and 0.24 to 1.1 m. In Karlsruhe it made no clear difference (0.24 to 0.81 m and 0.31 to 0.68 m). Fifteen frames were not clearly better than eight in the city (0.27 to 0.69 m): wrong matches break most tracks sooner than that. It takes about three times as long to compute.</li>
         <li><b>A bias in VO:</b> set the traffic to 0 in the city and set <i>Window</i> to 1, and turn <i>Refine motion and points together</i> and <i>Drop points that move</i> off (all numbers here are with a window of 1 and without the latter). The VO then takes the triangulated points of the previous frame as exact, although they are noisy, and its heading drifts to one side. In the right-hand lane this gave an ATE of 2.0 to 2.4 m over five seeds (1 to 4 and 7), against 0.27 to 0.54 m with the refinement. In a test version the drift changed sign in the left-hand lane and mostly cancelled in the middle of the street; without pixel noise there was no error at all. The refinement is not always better: in Karlsruhe, where the car drives in the middle, it made no clear difference (0.30 to 1.7 m, without it 0.56 to 1.6 m), in the park it helped in three of five runs, and with 30 % wrong matches and <i>RANSAC</i> off it made things worse (13 m instead of 5.0 m). A window of eight frames removes the bias too: with it, the refinement made no difference (0.31 to 0.46 m either way).</li>
@@ -698,7 +702,7 @@ function readParams() {
   P.seed = Math.max(1, parseInt($('seed').value, 10) || 1);
   P.chan = parseInt($('chan').value, 10); P.hres = parseFloat($('hres').value);
   P.metric = $('metric').value; P.distort = $('distort').checked; P.deskew = $('deskew').checked;
-  P.adaptive = $('adaptive').checked; P.ransac = $('ransac').checked; P.refine = $('refine').checked; P.still = $('still').checked; P.follow = $('follow').checked; P.showmap = $('showmap').checked; P.showscan = $('showscan').checked; P.env = $('env').value;
+  P.adaptive = $('adaptive').checked; P.ransac = $('ransac').checked; P.refine = $('refine').checked; P.still = $('still').checked; P.fuse = $('fuse').checked; P.follow = $('follow').checked; P.showmap = $('showmap').checked; P.showscan = $('showscan').checked; P.env = $('env').value;
 }
 let S = null;
 
@@ -896,7 +900,9 @@ function normalOf(L, q) {
   q.n = res;
   return res;
 }
-function icp(L, src, init, maxD, kappa) {
+// With a prior { T, W }, the pose is also drawn to T: W is the information (inverse covariance) of the deviation in the
+// frame of the sensor, translation before rotation, in units where one LiDAR point counts as one.
+function icp(L, src, init, maxD, kappa, prior) {
   let R = init.R.slice(), t = init.t.slice(), H = null, corr = 0;
   const k2 = kappa * kappa;
   for (let it = 0; it < 50; it++) {
@@ -926,8 +932,17 @@ function icp(L, src, init, maxD, kappa) {
       }
     }
     H = Hm;
-    if (corr < 20) break;
+    if (corr < 20 && !prior) break;
     const D = Array.from(Hm);
+    if (prior) {
+      const Rp = tr(prior.T.R), e = [...mv(Rp, sub(t, prior.T.t)), ...logSO3(mm(Rp, R))], J = new Float64Array(36), W = prior.W;
+      const K = mm(Rp, [0, t[2], -t[1], -t[2], 0, t[0], t[1], -t[0], 0]); // −[t]×: the update turns about the origin of the map
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { J[i * 6 + j] = Rp[i * 3 + j]; J[i * 6 + j + 3] = K[i * 3 + j]; J[(i + 3) * 6 + j + 3] = Rp[i * 3 + j]; }
+      for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) {
+        let s = 0; for (let l = 0; l < 6; l++) s += J[l * 6 + i] * W[l * 6 + k];
+        g[i] += s * e[k]; for (let j = 0; j < 6; j++) D[i * 6 + j] += s * J[k * 6 + j];
+      }
+    }
     const lt = 1e-3 * (Hm[0] + Hm[7] + Hm[14]) / 3 + 1e-9, lr = 1e-3 * (Hm[21] + Hm[28] + Hm[35]) / 3 + 1e-9;
     for (let a = 0; a < 3; a++) { D[a * 7] += lt; D[(a + 3) * 7] += lr; }
     const dx = solveN(D, Array.from(g, (x) => -x), 6);
@@ -941,11 +956,12 @@ function icp(L, src, init, maxD, kappa) {
 function lidarOdom(scan) {
   const L = S.lo, t0 = performance.now();
   let frame;
+  const cam = P.fuse && L.init && S.vo.step, guess = cam ? cam.T : L.delta; // motion of the car during the sweep
   if (P.deskew && L.init) {
-    const inv = Pose.inv(L.delta), cache = new Map();
+    const inv = Pose.inv(guess), cache = new Map();
     frame = scan.map((p) => {
       let Ts = cache.get(p[3]);
-      if (!Ts) { Ts = Pose.compose(inv, Pose.scale(L.delta, p[3])); cache.set(p[3], Ts); }
+      if (!Ts) { Ts = Pose.compose(inv, Pose.scale(guess, p[3])); cache.set(p[3], Ts); }
       return Pose.apply(Ts, p);
     });
   } else frame = scan.map((p) => [p[0], p[1], p[2]]);
@@ -953,13 +969,13 @@ function lidarOdom(scan) {
   const frameDs = voxelDown(frame, 0.5 * v), src = voxelDown(frameDs, 1.5 * v);
   L.nPts = scan.length; L.src = src.length;
   if (L.init) {
-    const pred = Pose.compose(L.pose, L.delta);
-    const sigma = P.adaptive ? (L.num ? Math.sqrt(L.sse / L.num) : 2.0) : 1 / 3;
+    const pred = Pose.compose(L.pose, guess);
+    const sigma = P.adaptive ? (L.num ? Math.max(cam ? FUSE_MIN : 0, Math.sqrt(L.sse / L.num)) : 2.0) : 1 / 3;
     L.sigma = sigma;
-    const res = icp(L, src, pred, P.adaptive ? 3 * sigma : 1.0, P.adaptive ? sigma / 3 : 0.3);
+    const res = icp(L, src, pred, P.adaptive ? 3 * sigma : 1.0, P.adaptive ? sigma / 3 : 0.3, cam ? { T: pred, W: cam.W } : null);
     let Tn = res.T;
     L.corr = res.corr;
-    if (res.corr < 20 || !res.H) { Tn = pred; L.ratio = 0; L.weak = 'lost'; } else {
+    if (res.corr < 20 || !res.H) { if (!cam) Tn = pred; L.ratio = 0; L.weak = 'lost'; } else {
       // Translational information after marginalising rotation (Schur complement), with the rotation taken
       // about the sensor rather than the world origin: H_c = Mᵀ H M, M = [[I, [c]×], [0, I]].
       const c = Tn.t, M = new Float64Array(36);
@@ -1224,8 +1240,21 @@ function voWindow(frames, tracks) {
   }
   return true;
 }
+// Information of the last motion for the fusion with the LiDAR, from the inliers. The pixel noise of both frames counts,
+// and one LiDAR point is taken as good to FUSE_SIGMA, which allows for the errors that neighbouring points share.
+// VO predicts so well that the adaptive threshold would shrink until no point finds a partner, hence its lower limit.
+const FUSE_SIGMA = 0.1, FUSE_MIN = 0.1;
+function voInfo(M, ms, b) {
+  const W = new Float64Array(36), k = FUSE_SIGMA ** 2 / (2 * Math.max(0.3, P.pnoise) ** 2);
+  for (const m of ms) {
+    const e = voResidual(M, m, b); if (!e) continue;
+    const { X, f } = e;
+    for (const a of [[f * X[1] / X[0], -f, 0], [f * X[2] / X[0], 0, -f], [f * (X[1] + b) / X[0], -f, 0]]) { const J = [...a, ...cross(X, a)]; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) W[i * 6 + j] += k * J[i] * J[j]; }
+  }
+  return W;
+}
 function visualOdom() {
-  const V = S.vo, t0 = performance.now(), b = P.baseline;
+  const V = S.vo, t0 = performance.now(), b = P.baseline, before = V.pose;
   const obs = camObserve();
   V.camMs = 0.8 * V.camMs + 0.2 * (performance.now() - t0);
   const t1 = performance.now(), ms = [], rng = S.vrng;
@@ -1290,6 +1319,8 @@ function visualOdom() {
     if (d >= 1) h.push({ X: [x, -(o.z[0] - CAM.cx) * x / CAM.f, -(o.z[1] - CAM.cy) * x / CAM.f], pose: V.pose, b });
     if (h.length > VO_WINDOW) h.shift();
   }
+  const F = V.frames; // with a window, the previous pose may have moved too
+  V.step = V.init && M ? { T: Pose.between(F && F.length > 1 ? F[F.length - 2].pose : before, V.pose), W: voInfo(M, set, b) } : null;
   for (const m of ms) m.o.st = 2;
   for (const m of set) m.o.st = 1;
   V.init = true; V.obs = obs; V.b = b; V.nM = ms.length; V.nIn = set.length;
@@ -1302,8 +1333,8 @@ function step() {
   if (S.frame > 0) { const y0 = S.car.yaw; stepGT(); if (P.follow) cam.yaw += wrap(S.car.yaw - y0); }
   S.gtTraj.push(S.gt.t);
   S.dyn = S.tr.objs(S.gt.t[0], S.gt.t[1], Math.max(P.maxr, CAM.maxD));
+  visualOdom(); // first, since the fusion uses its motion; the two have separate random streams
   lidarOdom(lidarSweep());
-  visualOdom();
   const e = sub(S.lo.pose.t, S.gt.t);
   S.err.push([S.dist, norm(e), Math.abs(e[2]), norm(sub(S.vo.pose.t, S.gt.t))]);
   S.frame++;

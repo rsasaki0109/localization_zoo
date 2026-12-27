@@ -46,6 +46,10 @@
         border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px;
       }
       button { cursor: pointer; }
+      .shows { display: flex; gap: 8px; flex-wrap: wrap; }
+      .shows button { padding: 6px 12px; }
+      .shows button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+      #showtext { font-size: 0.9rem; margin: 8px 0 10px; min-height: 3.1em; }
       button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
       .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; margin-top: 16px; }
       .controls .panel { display: flex; flex-direction: column; gap: 7px; }
@@ -93,6 +97,8 @@
 
       <div class="layout">
         <div class="panel">
+          <div id="shows" class="shows" role="group" aria-label="Demonstrations"></div>
+          <p id="showtext" aria-live="polite">Pick a demonstration: it sets the scene and all controls and starts the drive.</p>
           <canvas id="view" aria-label="3D view of the scene, the current LiDAR sweep, the local map and the trajectories"></canvas>
           <div id="nogl">WebGL is not available in this browser.</div>
           <div class="bar">
@@ -1948,6 +1954,36 @@ $('step').addEventListener('click', () => { step(); draw(); });
 $('reset').addEventListener('click', reset);
 $('overview').addEventListener('click', () => { viewOverview(); draw(); });
 for (const id of ['env', 'seed', 'traffic']) $(id).addEventListener('change', reset);
+// Demonstrations: all controls go to their defaults except those listed. The errors in the texts are from these runs, 400 sweeps in.
+const SHOWS = [
+  { name: 'City traffic', set: { env: 'urban' }, text: 'The colored points are the LiDAR sweep. In the camera picture below, points on moving cars and people turn yellow and are left out by the visual odometry.' },
+  { name: 'Tunnel: LiDAR only', set: { env: 'tunnel' }, text: 'All cross-sections of the tunnel look the same to the LiDAR, so it cannot tell how far it has moved. Watch the colored points fall behind the car: after about 300 m the estimate is more than 200 m off.' },
+  { name: 'Tunnel: LiDAR + camera', set: { env: 'tunnel', fuse: true }, text: 'The same drive, but the LiDAR odometry also uses the motion seen by the camera. The points stay with the car: after about 300 m the estimate is only about 0.2 m off.' },
+  { name: 'Real streets', set: { env: 'karlsruhe' }, text: 'The centre of Karlsruhe, built from OpenStreetMap and elevation data. Compare the LiDAR and the camera in the error plot.' },
+  { name: 'Camera gets lost', set: { env: 'karlsruhe', texture: 0.02 }, text: 'Almost nothing for the camera to hold on to: it starts to lose frames after a few seconds and is about 60 m off after 40 s, while the LiDAR does not care. See “VO frames lost” and the orange line.' },
+];
+const showOff = () => { for (const b of $('shows').children) b.setAttribute('aria-pressed', 'false'); };
+for (const s of SHOWS) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = s.name; b.setAttribute('aria-pressed', 'false');
+  b.addEventListener('click', () => {
+    for (const el of document.querySelectorAll('input, select')) {
+      if (el.type === 'checkbox') el.checked = el.defaultChecked;
+      else if (el.tagName === 'SELECT') el.selectedIndex = Math.max(0, [...el.options].findIndex((o) => o.defaultSelected));
+      else el.value = el.defaultValue;
+    }
+    for (const [id, v] of Object.entries(s.set)) { if ($(id).type === 'checkbox') $(id).checked = v; else $(id).value = v; }
+    showOff(); b.setAttribute('aria-pressed', 'true'); $('showtext').textContent = s.text;
+    running = true; $('play').textContent = 'Pause';
+    reset();
+  });
+  $('shows').append(b);
+}
+// Changing a control by hand leaves the demonstration; what is only shown or how fast does not matter.
+document.addEventListener('input', (e) => {
+  if (['follow', 'showscan', 'showmap', 'rate'].includes(e.target.id) || !document.querySelector('#shows [aria-pressed="true"]')) return;
+  showOff(); $('showtext').textContent = 'Your own settings. Pick a demonstration to go back to it.';
+});
 for (const el of document.querySelectorAll('.controls input, .controls select, #follow, #showmap, #showscan')) {
   el.addEventListener('input', () => { readParams(); if (!running) draw(); });
 }

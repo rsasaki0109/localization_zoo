@@ -124,6 +124,7 @@
           <div class="legend">
             <span><span class="sw" style="background:var(--ok)"></span>used by VO</span>
             <span><span class="sw" style="background:var(--bad)"></span>rejected</span>
+            <span><span class="sw" style="background:#e0a000"></span>moving</span>
             <span><span class="sw" style="background:var(--muted)"></span>new</span>
           </div>
         </div>
@@ -211,6 +212,7 @@
           <label class="row">Baseline (m)<input id="baseline" type="range" min="0.1" max="1" step="0.02" value="0.54"><output></output></label>
           <label class="check"><input id="ransac" type="checkbox" checked> RANSAC outlier rejection</label>
           <label class="check"><input id="refine" type="checkbox" checked> Refine motion and points together</label>
+          <label class="check"><input id="still" type="checkbox" checked> Drop points that move</label>
         </div>
       </div>
 
@@ -693,7 +695,7 @@ function readParams() {
   P.seed = Math.max(1, parseInt($('seed').value, 10) || 1);
   P.chan = parseInt($('chan').value, 10); P.hres = parseFloat($('hres').value);
   P.metric = $('metric').value; P.distort = $('distort').checked; P.deskew = $('deskew').checked;
-  P.adaptive = $('adaptive').checked; P.ransac = $('ransac').checked; P.refine = $('refine').checked; P.follow = $('follow').checked; P.showmap = $('showmap').checked; P.showscan = $('showscan').checked; P.env = $('env').value;
+  P.adaptive = $('adaptive').checked; P.ransac = $('ransac').checked; P.refine = $('refine').checked; P.still = $('still').checked; P.follow = $('follow').checked; P.showmap = $('showmap').checked; P.showscan = $('showscan').checked; P.env = $('env').value;
 }
 let S = null;
 
@@ -1136,6 +1138,20 @@ function voRefine(M0, ms) {
   }
   return M;
 }
+// Does a tracked point move? A static one, triangulated up to WINDOW frames ago and carried along with the estimated
+// poses, is seen again where it is predicted. The Mahalanobis distance weighs the miss with the pixel noise of both frames.
+const VO_WINDOW = 10, VO_CHI2 = 16.3; // 99.9 % of chi-square with 3 degrees of freedom
+function voMoves(h, pose, z, b) {
+  const rel = Pose.between(pose, h.pose), e = voResidual(rel, { X: h.X, z }, b);
+  if (!e) return false;
+  const jac = (X, b) => { const f = CAM.f / X[0]; return [[f * X[1] / X[0], -f, 0], [f * X[2] / X[0], 0, -f], [f * (X[1] + b) / X[0], -f, 0]]; };
+  // J = d(pixels now) / d(pixels then); each row solves against the Jacobian of the old frame.
+  const A = tr(jac(h.X, h.b).flat()), Rt = tr(rel.R), J = jac(e.X, b).map((a) => solveN(A, mv(Rt, a), 3));
+  if (J.some((r) => !r)) return false;
+  const s2 = Math.max(0.3, P.pnoise) ** 2, C = [0, 1, 2].flatMap((i) => [0, 1, 2].map((j) => s2 * ((i === j ? 1 : 0) + dot(J[i], J[j]))));
+  const y = solveN(C, e.r, 3);
+  return !!y && dot(y, e.r) > VO_CHI2;
+}
 function visualOdom() {
   const V = S.vo, t0 = performance.now(), b = P.baseline;
   const obs = camObserve();
@@ -1143,8 +1159,10 @@ function visualOdom() {
   const t1 = performance.now(), ms = [], rng = S.vrng;
   for (const [id, o] of obs) {
     const q = V.obs.get(id);
+    o.tr = q ? q.tr : { h: [], moves: false };
     if (!q) continue;
     const disp = q.z[0] - q.z[2];
+    if (P.still && o.tr.moves) { o.st = 3; continue; }
     if (disp < 1) continue;
     const x = CAM.f * V.b / disp, X = [x, -(q.z[0] - CAM.cx) * x / CAM.f, -(q.z[1] - CAM.cy) * x / CAM.f];
     // A wrong match lands anywhere in the image, at a random depth. The stored observation stays right.
@@ -1172,6 +1190,14 @@ function visualOdom() {
   if (V.init) {
     if (M) V.M = M; else { V.lost++; set = []; } // no estimate: keep the last motion
     V.pose = Pose.compose(V.pose, Pose.inv(V.M));
+  }
+  // A lost frame makes the poses useless for this test, so all tracks start afresh.
+  if (V.init && !M) for (const o of obs.values()) o.tr = { h: [], moves: false };
+  if (P.still) for (const o of obs.values()) {
+    const { h } = o.tr, d = o.z[0] - o.z[2], x = CAM.f * b / d;
+    if (h.length > 1 && !o.tr.moves && voMoves(h[0], V.pose, o.z, b)) o.tr.moves = true;
+    if (d >= 1) h.push({ X: [x, -(o.z[0] - CAM.cx) * x / CAM.f, -(o.z[1] - CAM.cy) * x / CAM.f], pose: V.pose, b });
+    if (h.length > VO_WINDOW) h.shift();
   }
   for (const m of ms) m.o.st = 2;
   for (const m of set) m.o.st = 1;
@@ -1680,11 +1706,12 @@ function drawRange() {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(off, 0, 0, W, H);
 }
+const MOVES = '#e0a000';
 function drawCam() {
   const cv = $('cam'), ctx = cv.getContext('2d'), [W, H, dpr] = fit2d(cv), k = W / CAM.W;
   ctx.clearRect(0, 0, W, H);
   if (R3 && R3.gl.canvas.width > 1) R3.camera(S.gt, ctx, W, H);
-  const col = [css('--muted'), css('--ok'), css('--bad')];
+  const col = [css('--muted'), css('--ok'), css('--bad'), MOVES];
   for (const o of S.vo.obs.values()) {
     ctx.fillStyle = col[o.st];
     ctx.beginPath(); ctx.arc(o.z[0] * k, o.z[1] * k, 1.7 * dpr, 0, 7); ctx.fill();

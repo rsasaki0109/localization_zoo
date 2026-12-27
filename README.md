@@ -22,6 +22,14 @@
     <sub><a href="https://rsasaki0109.github.io/localization_zoo/simulator/lidar3d.html">3D simulator</a>: LiDAR and visual odometry in your browser, in an invented city. Recorded frame by frame, shown at 1.5× speed.</sub>
   </p>
   <p align="center">
+    <a href="https://rsasaki0109.github.io/localization_zoo/simulator/lidar3d.html">
+      <img src="docs/assets/simulator3d_fusion.gif" alt="The same drive through a long tunnel twice: with the LiDAR only the point cloud falls behind the car and the position error grows to 170 m; with LiDAR and camera the points stay with the car and the error is 0.20 m" width="640">
+    </a>
+  </p>
+  <p align="center">
+    <sub>The same simulator in a long tunnel, where the LiDAR alone cannot tell how far it has moved. The colored points are drawn where the estimate believes the car to be. One simulated run (seed 7, 4× speed).</sub>
+  </p>
+  <p align="center">
     <a href="https://rsasaki0109.github.io/localization_zoo/">
       <img src="docs/assets/grid_seq07.png" alt="KITTI seq07 full-sequence trajectory comparison, with paths colored by position error from ground truth and ranked by RPE drift" width="960">
     </a>

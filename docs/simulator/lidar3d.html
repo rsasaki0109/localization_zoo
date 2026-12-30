@@ -571,16 +571,16 @@ function buildOsm(d, rng) {
       if (pass === 0 ? !big : pass === 1 && false) continue;
       for (let i = 0; i + 1 < r.p.length; i++) {
         const a = r.p[i], b = r.p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (pass === 0) { g.k = KIND.plain; g.strip(T, a, b, hw + 0.18, 0.024, [0.74, 0.73, 0.70], hw * 0.6); g.k = KIND.paving; g.strip(T, a, b, hw + 3.4, 0.012, [0.66, 0.64, 0.60], hw); }
+        if (pass === 0) { g.k = KIND.plaster; g.strip(T, a, b, hw + 0.18, 0.024, [0.74, 0.73, 0.70], hw * 0.6); g.k = KIND.paving; g.strip(T, a, b, hw + 3.4, 0.012, [0.66, 0.64, 0.60], hw); }
         else if (pass === 1) { g.k = drive ? KIND.asphalt : KIND.paving; g.strip(T, a, b, hw, drive ? 0.036 : 0.018, drive ? [0.33, 0.33, 0.35] : [0.72, 0.68, 0.61], drive ? hw * 0.6 : hw); }
-        else if (big && ROAD_W[r.k] >= 7) { g.k = KIND.plain; for (let q = 7; q + 9 < L; q += 7) g.strip(T, at(a, b, q / L), at(a, b, (q + 3) / L), 0.07, 0.05, [0.90, 0.90, 0.87]); }
+        else if (big && ROAD_W[r.k] >= 7) { g.k = KIND.mark; for (let q = 7; q + 9 < L; q += 7) g.strip(T, at(a, b, q / L), at(a, b, (q + 3) / L), 0.07, 0.05, [0.90, 0.90, 0.87]); }
       }
       // Zebra crossings at the ends of longer streets.
       if (pass === 2 && big && ROAD_W[r.k] >= 7) for (const [a, b] of [[r.p[0], r.p[1]], [r.p[r.p.length - 1], r.p[r.p.length - 2]]]) {
         const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (L < 24) continue;
         const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
-        g.k = KIND.plain;
+        g.k = KIND.mark;
         for (let q = -hw + 0.5; q < hw - 0.2; q += 1.0) g.strip(T, [a[0] + ux * 9 - uy * q, a[1] + uy * 9 + ux * q], [a[0] + ux * 12 - uy * q, a[1] + uy * 12 + ux * q], 0.25, 0.05, [0.90, 0.90, 0.87]);
       }
     }
@@ -647,6 +647,7 @@ const ENVS = {
         if (q < 0.55) addBush(w, x, y, 0.4 + 0.5 * rd.u(), rd); else if (q < 0.72) addBench(w, x, y, yaw + (side > 0 ? 0 : Math.PI)); else if (q < 0.85) addLamp(w, x, y, yaw - side * Math.PI / 2, 4.2);
       }
       w.models.push((g) => { g.k = KIND.asphalt; for (let i = 0; i < path.length; i++) g.strip(T, path[i], path[(i + 1) % path.length], 1.9, 0.05, [0.62, 0.54, 0.42], 0.15, 1); });
+      addGrass(w, path, 1.9, makeRng(77));
       return Object.assign(w, { B, ground: [0.36, 0.50, 0.26], gk: KIND.grass, route: { walk: [2.6], walkers: 1 } });
     },
   },
@@ -656,7 +657,7 @@ const ENVS = {
       const B = [-60, -50, 360, 110];
       const T = new Terrain(() => 0, B, 4);
       const wps = [[0, 0], [300, 0], [300, 60], [0, 60]];
-      // The tunnel shell is drawn translucent so the car stays visible inside.
+      // Drawn as a cutaway: seen from above, the tunnel has no roof.
       const objs = [
         mkBox(150, -6.5, -0.5, 220, 1, 8, 0, COL.concrete), mkBox(150, 6.5, -0.5, 220, 1, 8, 0, COL.concrete),
         mkBox(150, 0, 7, 220, 14, 1.2, 0, COL.concrete),
@@ -683,13 +684,14 @@ const ENVS = {
         for (let i = 0; i < 4; i++) {
           const a = wps[i], b = wps[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, at = (q, o) => [a[0] + ux * q - uy * o, a[1] + uy * q + ux * o];
           g.k = KIND.asphalt; g.strip(T, a, b, 4.2, 0.03, [0.33, 0.33, 0.35], 4.2);
-          g.k = KIND.plain; for (let q = 6; q < L - 6; q += 7) g.strip(T, at(q, 0), at(q + 3, 0), 0.07, 0.05, [0.9, 0.9, 0.87]);
+          g.k = KIND.mark; for (let q = 6; q < L - 6; q += 7) g.strip(T, at(q, 0), at(q + 3, 0), 0.07, 0.05, [0.9, 0.9, 0.87]);
           for (const o of [-3.9, 3.9]) g.strip(T, at(5, o), at(L - 5, o), 0.07, 0.05, [0.9, 0.9, 0.87]);
         }
         g.k = KIND.paving; g.strip(T, [40, 0], [260, 0], 6, 0.02, [0.60, 0.60, 0.58], 0);
         g.k = KIND.light; for (let x = 44; x < 258; x += 8) for (const y of [-3, 3]) g.quad([x, y + 0.2, 6.97], [x + 3, y + 0.2, 6.97], [x + 3, y - 0.2, 6.97], [x, y - 0.2, 6.97], [1, 0.95, 0.80]);
       });
-      return Object.assign(w, { B, ground: [0.40, 0.48, 0.32], gk: KIND.grass, route: { lead: 1 } });
+      addGrass(w, densify(wps, 2), 4.2, makeRng(78), (x, y) => x > 39 && x < 261 && Math.abs(y) < 24);
+      return Object.assign(w, { B, ground: [0.38, 0.49, 0.29], gk: KIND.grass, route: { lead: 1 } });
     },
   },
   karlsruhe: {
@@ -1370,8 +1372,8 @@ const m4 = {
   },
 };
 const VS_MESH = `attribute vec3 p; attribute vec4 n; attribute vec4 c; attribute vec2 uv; uniform mat4 mvp; uniform mat4 model; uniform mat4 lm; uniform vec3 eye;
-uniform float fog0; uniform float fogR; varying vec3 vc; varying float fog; varying vec3 vp; varying vec3 vn; varying vec2 vk; varying vec2 vuv; varying vec3 vs;
-void main(){ vec4 w = model*vec4(p,1.0); gl_Position = mvp*w; vp = w.xyz; vn = mat3(model)*n.xyz; vc = c.rgb; vk = vec2(floor(c.a*255.0+0.5), n.w); vuv = uv;
+uniform float fog0; uniform float fogR; uniform vec3 tint; varying vec3 vc; varying float fog; varying vec3 vp; varying vec3 vn; varying vec2 vk; varying vec2 vuv; varying vec3 vs;
+void main(){ vec4 w = model*vec4(p,1.0); gl_Position = mvp*w; vp = w.xyz; vn = mat3(model)*n.xyz; vc = c.r > 0.99 && c.g < 0.01 && c.b > 0.99 ? tint : c.rgb; vk = vec2(floor(c.a*255.0+0.5), n.w); vuv = uv;
   fog = clamp((length(vp-eye)-fog0)/fogR, 0.0, 0.8); vs = (lm*vec4(vp+normalize(vn)*0.18,1.0)).xyz*0.5+0.5; }`;
 const FS_MESH = `#extension GL_OES_standard_derivatives : enable
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -1383,8 +1385,12 @@ varying vec3 vc; varying float fog; varying vec3 vp; varying vec3 vn; varying ve
 uniform vec3 bg; uniform float alpha; uniform vec3 eye; uniform vec3 L; uniform sampler2D sm; uniform float smN; uniform vec4 tgt; uniform sampler2D sc; uniform float scN; uniform mat4 cm; uniform mat4 ci;
 float h2(vec2 p){ vec3 q = fract(vec3(p.xyx)*0.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
-vec3 skyc(vec3 d){ float h = max(d.z, 0.0); vec3 c = mix(vec3(0.80, 0.87, 0.93), vec3(0.30, 0.53, 0.83), pow(h, 0.55)); vec2 q = d.xy/(h+0.12)*1.3;
+vec3 skyc(vec3 d){ float h = max(d.z, 0.0); vec3 c = mix(vec3(0.76, 0.86, 0.95), vec3(0.20, 0.44, 0.80), pow(h, 0.60)); vec2 q = d.xy/(h+0.12)*1.3;
   float m = 0.55*ns(q)+0.28*ns(q*2.3+7.0)+0.17*ns(q*5.1+3.0); return mix(c, vec3(0.97, 0.97, 0.96), smoothstep(0.50, 0.74, m)*smoothstep(0.02, 0.22, h)*0.9); }
+// Light is added up in linear units and brought to the screen with a filmic curve (Narkowicz' fit to ACES).
+vec3 lin(vec3 c){ return pow(max(c, 0.0), vec3(2.2)); }
+vec3 film(vec3 x){ x *= 0.50; return pow(clamp(x*(2.51*x+0.03)/(x*(2.43*x+0.59)+0.14), 0.0, 1.0), vec3(0.4545)); }
+vec3 skyl(vec3 d){ return lin(skyc(d))*1.9; }
 vec2 fw(vec2 v){
 #ifdef GL_OES_standard_derivatives
   return max(fwidth(v), vec2(0.0005));
@@ -1397,7 +1403,7 @@ float ln(float x, float c, float h, float w){ return clamp((h-abs(x-c))/w+0.5, 0
 float leaf(vec2 u, float s, out float id, out float rib){
   id = 0.5; rib = 1.0; float o = 0.0;
   for (int i = 0; i < 2; i++) {
-    float a = 0.5+1.1*float(i); vec2 p = mat2(cos(a), sin(a), -sin(a), cos(a))*u*2.3+s*37.0+7.3*float(i), c = floor(p), f = fract(p)-0.5; a = 6.28*h2(c); f = mat2(cos(a), sin(a), -sin(a), cos(a))*f;
+    float a = 0.5+1.1*float(i); vec2 p = mat2(cos(a), sin(a), -sin(a), cos(a))*u*2.6+s*37.0+7.3*float(i), c = floor(p), f = fract(p)-0.5; a = 6.28*h2(c); f = mat2(cos(a), sin(a), -sin(a), cos(a))*f;
     if (abs(f.y) < 0.27*(1.0-4.4*f.x*f.x) && dot(u, u) < 0.65+0.35*h2(c+3.0)) { o = 1.0; id = h2(c+5.0); rib = abs(f.y); }
   }
   return o; }
@@ -1414,14 +1420,19 @@ float shadow(){
   float a00=occ(b), a10=occ(b+vec2(e,0)), a01=occ(b+vec2(0,e)), a11=occ(b+vec2(e,e)), a20=occ(b+vec2(2.0*e,0)), a02=occ(b+vec2(0,2.0*e)), a21=occ(b+vec2(2.0*e,e)), a12=occ(b+vec2(e,2.0*e)), a22=occ(b+vec2(2.0*e,2.0*e));
   s = mix(mix(a00,a10,f.x),mix(a01,a11,f.x),f.y)+mix(mix(a10,a20,f.x),mix(a11,a21,f.x),f.y)+mix(mix(a01,a11,f.x),mix(a02,a12,f.x),f.y)+mix(mix(a11,a21,f.x),mix(a12,a22,f.x),f.y);
   return s*0.25; }
+// What a car sees around it: the sky above a row of house fronts, and the road below.
+vec3 envl(vec3 d, float blur){
+  float az = atan(d.y, d.x)*3.2, c = floor(az), f = fract(az), top = 0.20+0.20*h2(vec2(c, 7.0)), w = 0.02+blur; vec3 h = mix(vec3(0.36, 0.30, 0.24), vec3(0.62, 0.56, 0.47), h2(vec2(c, 3.0)));
+  h *= 0.75+0.5*smoothstep(-0.2, 0.9, dot(normalize(d.xy+0.001), L.xy)*-1.0); vec2 g = fract(vec2(f*5.0, d.z*22.0)); h *= 1.0-(1.0-smoothstep(0.0, 0.10, blur))*0.45*step(0.35, g.x)*step(0.35, g.y);
+  vec3 r = mix(vec3(0.085, 0.085, 0.09), lin(h)*1.1, smoothstep(-w, w, d.z)); return mix(r, skyl(vec3(d.xy, max(d.z, 0.0))), smoothstep(top-w, top+w, d.z)); }
 bool in4(vec2 f, float x0, float x1, float y0, float y1){ return f.x > x0 && f.x < x1 && f.y > y0 && f.y < y1; }
 void main(){
   // Cutaway: open the view cone between the eye and the car.
-  if (tgt.w > 0.5 && vp.z > tgt.z+0.4) {
+  if (tgt.w > 0.5 && dot(tgt.xyz, tgt.xyz) > 0.0 && vp.z > tgt.z+0.4) {
     vec3 a = eye-tgt.xyz; float t = dot(vp-tgt.xyz, a)/dot(a, a);
-    if (t > 0.0 && t < 1.0) { float d = length(vp-tgt.xyz-a*t)/((1.0-t)*length(a)*0.30+0.5); if (d < 0.8+0.25*h2(gl_FragCoord.xy)) discard; }
+    if (t > 0.0 && t < 1.0) { float d = length(vp-tgt.xyz-a*t)/((1.0-t)*length(a)*(tgt.w > 1.5 ? 0.10 : 0.30)+0.5); if (d < 0.8+0.25*h2(gl_FragCoord.xy)) discard; }
   }
-  vec3 col = vc, n = normalize(vn), view = normalize(eye-vp); float k = vk.x, dist = length(eye-vp), fine = 1.0-smoothstep(40.0, 130.0, dist), spec = 0.0, lit = 0.0;
+  vec3 col = vc, n = normalize(vn), view = normalize(eye-vp); float k = vk.x, dist = length(eye-vp), fine = 1.0-smoothstep(40.0, 130.0, dist), spec = 0.0, lit = 0.0, mir = 0.0; vec3 em = vec3(0.0);
   float dl = max(dot(n, L), 0.0), sh = dl > 0.0 ? shadow()*carSh(n) : 0.0, under = 1.0; vec3 q = reflect(-view, n); float fr = pow(1.0-max(dot(n, view), 0.0), 4.0);
   if (k > 0.5 && k < 1.5) {
     vec2 c = floor(vuv), f = fract(vuv), w = fw(vuv); float r = h2(c+vk.y*917.0), sd = vk.y; bool gr = vuv.y < 1.0, shop = sd > 0.7 && gr, door = !shop && gr && r < 0.14;
@@ -1445,39 +1456,54 @@ void main(){
       vec3 gl = vec3(0.09, 0.12, 0.15); vec2 g = f+par;
       if (shop) { float z = ns((vuv+par)*vec2(13.0, 9.0)); gl = vec3(0.30, 0.25, 0.18)*(0.6+0.7*g.y)+(0.35+0.65*vec3(h2(c+3.0), h2(c+5.0), h2(floor((vuv+par)*vec2(7.0, 4.0)))))*0.45*smoothstep(0.45, 0.7, z)*step(g.y, 0.55); }
       else { float cu = r > 0.45 ? 1.0 : 0.0, half_ = 0.09+0.14*h2(c+11.0); gl = mix(gl, vec3(0.80, 0.77, 0.70)*(0.75+0.25*sin(g.x*150.0)*(1.0-far)), cu*max(step(abs(g.x-0.5), 0.26)*step(half_, abs(g.x-0.5)), step(0.74, r)*step(0.60-0.5*(r-0.74), g.y))); if (r < 0.10) gl += vec3(0.42, 0.30, 0.12); }
-      gl = mix(gl, skyc(vec3(q.xy, abs(q.z)))*(q.z > 0.0 ? 0.95 : 0.45), 0.20+0.65*fr);
+      mir = (0.16+0.65*fr)*inn*(1.0-mu); em = skyl(vec3(q.xy, abs(q.z)))*(q.z > 0.0 ? 0.9 : 0.25);
       gl *= 0.62+0.38*smoothstep(0.0, 0.07, hi.y-bd.y-f.y)*smoothstep(0.0, 0.05, f.x-lo.x-bd.x);
       col = mix(col, frc, win); col = mix(col, gl, inn*(1.0-mu)); }
     col *= 0.74+0.26*smoothstep(0.0, 0.8, vuv.y);                                                                                       // ambient occlusion at street level
   } else if (k > 9.5 && k < 10.5) {
     vec2 c = floor(vuv*vec2(3.0, 1.0)), f = fract(vuv*vec2(3.0, 1.0)), w = fw(vuv*vec2(3.0, 1.0)); float r = h2(c+vk.y*311.0), sp = 1.0-clamp((f.y-0.24)/w.y+0.5, 0.0, 1.0);
     vec3 gl = mix(vec3(0.10, 0.14, 0.17), vec3(0.62, 0.62, 0.58), 0.30*step(0.78, r)*step(0.55-0.6*(r-0.78), f.y)); if (r < 0.12) gl += vec3(0.20, 0.17, 0.10);
-    vec3 d = normalize(n+0.012*(vec3(h2(c), h2(c+9.0), h2(c+5.0))-0.5)); vec3 q2 = reflect(-view, d); gl = mix(gl, skyc(vec3(q2.xy, abs(q2.z)))*(q2.z > 0.0 ? 1.0 : 0.42), 0.38+0.55*fr);
+    vec3 d = normalize(n+0.012*(vec3(h2(c), h2(c+9.0), h2(c+5.0))-0.5)); vec3 q2 = reflect(-view, d); mir = (0.34+0.55*fr)*(1.0-sp); em = skyl(vec3(q2.xy, abs(q2.z)))*(q2.z > 0.0 ? 1.0 : 0.22);
     if (vuv.y < 1.0) gl = mix(gl, vec3(0.34, 0.29, 0.21), 0.4);
     col = mix(gl, vc*0.75, sp); col = mix(col, vec3(0.62, 0.64, 0.66), max(ln(f.x, 0.0, 0.035, w.x), max(ln(f.y, 0.24, 0.018, w.y), ln(f.y, 0.0, 0.018, w.y)))*0.9);
-  } else if (k > 1.5 && k < 2.5) { float g = 0.80+0.26*ns(vp.xy*0.30)+0.16*ns(vp.xy*1.7)*fine; vec2 cr = vp.xy*0.55+0.5*ns(vp.xy*1.3); float ck = 1.0-smoothstep(0.0, 0.012, abs(ns(cr)-0.5)); col *= mix(1.0, g, 0.75)*(1.0+0.16*(h2(floor(vp.xy*22.0))-0.5)*fine)*(1.0-0.16*ck*fine*smoothstep(0.62, 0.72, ns(vp.xy*0.11))); }
+  } else if (k > 1.5 && k < 2.5) {                                                                                                      // asphalt: patches, stones, fine cracks
+    float f1 = 1.0-smoothstep(6.0, 28.0, dist), f2 = 1.0-smoothstep(2.0, 12.0, dist), st = ns(vp.xy*70.0), m = 0.55*ns(vp.xy*0.23)+0.30*ns(vp.xy*0.9+3.0)+0.15*ns(vp.xy*4.0);
+    col = mix(vec3(dot(col, vec3(0.333))), col, 0.7)*(0.86+0.42*m)*(1.0+0.16*f1*(ns(vp.xy*28.0)-0.5)+0.32*f2*(st*st-0.33));
+    vec2 cr = vp.xy*0.45+0.7*ns(vp.xy*0.9)+0.12*ns(vp.xy*7.0); float ck = 1.0-smoothstep(0.0, 0.007, abs(ns(cr)-0.5)); col *= 1.0-0.30*ck*fine*smoothstep(0.60, 0.72, ns(vp.xy*0.11));
+  }
   else if (k > 13.5 && k < 14.5) {
-    float id, rib, r2 = dot(vuv, vuv), w = fw(vuv).x*2.3, a = leaf(vuv, vk.y, id, rib), far = smoothstep(0.35, 0.9, w);
+    float id, rib, r2 = dot(vuv, vuv), w = fw(vuv).x*2.6, a = leaf(vuv, vk.y, id, rib), far = smoothstep(0.35, 0.9, w);
     if (far > h2(floor(gl_FragCoord.xy)) ? r2 > 0.80 : a < 0.5) discard;
     id = mix(id, 0.5, far); col *= (0.78+0.44*id)*(1.0-0.22*(1.0-far)*(1.0-smoothstep(0.0, 0.035, rib))); col.r *= 0.9+0.25*id;
-    float ds = dot(n, L); sh = mix(0.22, 1.0, shadow()); dl = max(0.72*ds+0.28, 0.06); col = mix(vec3(dot(col, vec3(0.33))), col, 0.86)*vec3(1.08, 1.08, 0.98); // light passes through leaves
-  } else if (k > 14.5) { float b = ns(vec2(vuv.x*26.0, vuv.y*3.0+vp.z)); col *= mix(0.95, 0.62+0.62*b, fine); }
+    float ds = dot(n, L); sh = mix(0.22, 1.0, shadow()); dl = max(0.72*ds+0.28, 0.06); float bk = pow(max(dot(-view, L), 0.0), 2.0); col *= mix(vec3(0.98, 1.0, 0.98), vec3(1.25, 1.22, 0.80), 0.5*bk+0.3*id); // light passes through leaves
+  } else if (k > 17.5) {
+    if (tgt.w > 1.5 && (dot(n, view) < 0.0 || (vp.z > 6.9 && abs(vp.y) < 7.02 && n.z > -0.5 && abs(n.x) < 0.5))) discard;                                                                                                               // tunnel: enamel panels, a guide stripe, concrete above
+    float u = abs(n.x) > 0.5 ? vp.y : vp.x; vec2 g = vec2(u/2.0, vp.z/1.1), w = fw(g); float pn = step(vp.z, 3.3)*(1.0-abs(n.z)), j = max(ln(fract(g.x), 0.0, 0.010, w.x), ln(fract(g.y), 0.0, 0.016, w.y));
+    vec3 c1 = vec3(0.86, 0.87, 0.84)*(0.90+0.10*h2(floor(g)))*(1.0-0.45*j); c1 = mix(c1, vec3(0.10, 0.28, 0.46), step(1.10, vp.z)*step(vp.z, 1.42)); c1 *= 0.62+0.38*smoothstep(0.0, 1.3, vp.z);
+    vec3 c2 = vc*(0.72+0.22*ns(vec2(u*0.7, vp.z*0.9))+0.12*ns(vec2(u*5.0, vp.z)))*(1.0-0.35*ln(fract(u/8.0), 0.0, 0.006, fw(vec2(u/8.0)).x)); col = mix(c2, c1, pn);
+    if (n.z > 0.5 && abs(vp.y) > 7.0) { col = vec3(0.38, 0.49, 0.29)*(0.70+0.34*ns(vp.xy*0.4)+0.22*fine*ns(vp.xy*3.1)); }                        // turf on the hill
+    if (abs(vp.y) < 6.2 && abs(vp.y) > 5.5 || n.z < -0.5) lit = 0.16+0.16*smoothstep(2.0, 0.0, abs(fract(vp.x/8.0-5.7)-0.5)*4.0);
+  } else if (k > 16.5) {                                                                                                               // blades of grass
+    if (dist > 45.0) discard; float x = vuv.x*9.0+vk.y*40.0, c = floor(x), hh = 0.45+0.55*h2(vec2(c, vk.y*90.0)), e = abs(fract(x)-0.5+0.35*(h2(vec2(c, 4.0))-0.5)*vuv.y); if (vuv.y > hh || e > 0.36*(1.0-vuv.y/hh)+0.03) discard;
+    col *= 0.88+0.50*vuv.y; dl = max(L.z, 0.0); sh = shadow()*carSh(vec3(0.0, 0.0, 1.0));
+  } else if (k > 15.5) { float w = 0.55*ns(vp.xy*9.0)+0.45*ns(vp.xy*31.0); col = mix(col*(0.90+0.12*ns(vp.xy*3.0)), vec3(0.27), fine*0.55*smoothstep(0.62, 0.80, w)); }
+  else if (k > 14.5) { float b = 0.6*ns(vec2(vuv.x*34.0, vuv.y*5.0))+0.4*ns(vec2(vuv.x*80.0, vuv.y*11.0)); col *= mix(0.9, 0.66+0.48*b, fine); }
   else if (k > 2.5 && k < 3.5) {
     float m = ns(vuv*4.5+vk.y*50.0), e = abs(dot(n, view));
     if (dist < 90.0 && m < 0.62*(1.0-smoothstep(0.0, 0.5, e))) discard;
     col *= 0.62+0.75*m*(0.7+0.6*ns(vuv*11.0));
   } else if (k > 3.5 && k < 4.5) { float r = fract(vuv.y*2.8), c = floor(vuv.y*2.8); col *= mix(1.0, (0.74+0.34*smoothstep(0.0, 0.35, r))*(0.92+0.16*h2(vec2(floor(vuv.x*3.6+0.5*mod(c, 2.0)), c)))*(0.90+0.10*smoothstep(0.0, 0.15, fract(vuv.x*3.6+0.5*mod(c, 2.0)))), fine); }
-  else if ((k > 4.5 && k < 5.5) || (k > 11.5 && k < 12.5)) { if (k > 11.5) q = normalize(q+0.10*vec3(ns(vp.xy*5.0)-0.5, ns(vp.yx*5.0+9.0)-0.5, 0.0)); col = mix(col, skyc(vec3(q.xy, abs(q.z)))*(q.z > 0.0 ? 1.0 : 0.4), 0.22+0.6*fr); }
-  else if (k > 10.5 && k < 11.5) { float hz = smoothstep(-0.06, 0.10, q.z); col = mix(col, mix(vec3(0.20, 0.20, 0.21), skyc(vec3(q.xy, max(q.z, 0.02))), hz), 0.07+0.50*fr); spec = pow(max(dot(q, L), 0.0), 90.0)*0.9*sh; }
+  else if ((k > 4.5 && k < 5.5) || (k > 11.5 && k < 12.5)) { if (k > 11.5) q = normalize(q+0.10*vec3(ns(vp.xy*5.0)-0.5, ns(vp.yx*5.0+9.0)-0.5, 0.0)); mir = 0.07+0.75*fr; em = k > 11.5 ? skyl(vec3(q.xy, abs(q.z))) : envl(q, 0.01); spec = k > 11.5 ? 0.0 : pow(max(dot(q, L), 0.0), 600.0)*12.0*sh; }
+  else if (k > 10.5 && k < 11.5) { mir = 0.05+0.70*fr; em = envl(q, 0.015); float a = max(dot(q, L), 0.0); spec = (pow(a, 700.0)*14.0+pow(a, 40.0)*0.35)*sh; }
   else if (k > 12.5) { float a = (1.0-smoothstep(0.45, 1.0, abs(vuv.x)))*(1.0-smoothstep(0.45, 1.0, abs(vuv.y))); gl_FragColor = vec4(vc, 0.72*a*(1.0-fog)); return; }
-  else if (k > 5.5 && k < 6.5) lit = 0.65;
+  else if (k > 5.5 && k < 6.5) lit = 1.0;
   else if (k > 6.5 && k < 7.5) { vec2 g = fract(vp.xy*vec2(1.6, 1.6)); float j = step(0.05, g.x)*step(0.05, g.y); col *= mix(1.0, (0.80+0.20*j)*(0.93+0.13*h2(floor(vp.xy*1.6))), fine); }
-  else if (k > 7.5 && k < 8.5) { col *= 0.78+0.30*ns(vp.xy*0.12)+0.22*fine*(ns(vp.xy*5.0)-0.4); col.r += 0.05*ns(vp.xy*0.07); }
+  else if (k > 7.5 && k < 8.5) { float f1 = 1.0-smoothstep(8.0, 45.0, dist), b = ns(vp.xy*vec2(31.0, 11.0))*0.5+ns(vp.yx*vec2(27.0, 9.0)+5.0)*0.5; col *= 0.66+0.30*ns(vp.xy*0.12)+0.18*ns(vp.xy*0.7+4.0)+0.22*fine*(ns(vp.xy*3.1)-0.4)+0.50*f1*(b-0.5); col.r += 0.07*ns(vp.xy*0.07)+0.05*smoothstep(0.55, 0.8, ns(vp.xy*0.35+9.0)); }
   else if (k > 8.5) col *= 0.93+0.12*ns(vp.xy*1.7+vp.z*2.1);
   if (scN > 0.5) { vec3 c = (ci*vec4(vp, 1.0)).xyz; if (c.z < -0.9) { vec2 d = max(abs(c.xy-vec2(-0.4, 0.0))-vec2(1.95, 0.62), 0.0); under = 1.0-0.72*exp(-dot(d, d)*9.0)*max(n.z, 0.0)*(1.0-step(0.1, abs(c.z+${SENSOR_H.toFixed(3)}))); } }
-  vec3 amb = under*mix(vec3(0.40, 0.38, 0.36), vec3(0.54, 0.60, 0.70), n.z*0.5+0.5);
-  col = col*mix(amb+vec3(0.92, 0.82, 0.66)*dl*sh, vec3(1.15), lit)+spec*vec3(1.0, 0.95, 0.85);
-  col = mix(col, bg, fog); col = mix(col, col*col*(3.0-2.0*clamp(col, 0.0, 1.0)), 0.32);
+  vec3 amb = under*mix(vec3(0.24, 0.21, 0.18), vec3(0.42, 0.53, 0.72), n.z*0.5+0.5);
+  vec3 o = lin(col)*mix(amb+vec3(2.75, 2.40, 1.95)*dl*sh, vec3(2.4), lit); o = mix(o, em*mix(0.55, 1.0, max(sh, 0.4)), mir)+spec*vec3(1.0, 0.94, 0.84);
+  col = film(mix(o, lin(bg)*1.8, fog));
   gl_FragColor = vec4(col, alpha); }`;
 const VS_SM = `attribute vec3 p; attribute vec4 n; attribute vec4 c; attribute vec2 uv; uniform mat4 mvp; varying vec2 vuv; varying vec2 vk;
 void main(){ gl_Position = mvp*vec4(p,1.0); vuv = uv; vk = vec2(c.a*255.0, n.w); }`;
@@ -1488,7 +1514,7 @@ precision mediump float;
 #endif
 varying vec2 vuv; varying vec2 vk;
 ${/float h2.*\n/.exec(FS_MESH)[0]}${/float leaf[\s\S]*?return o; }\n/.exec(FS_MESH)[0]}
-void main(){ float a, b; if (vk.x > 13.5 && vk.x < 14.5 && leaf(vuv, vk.y, a, b) < 0.5) discard; vec4 q = fract(gl_FragCoord.z*vec4(1.0, 255.0, 65025.0, 16581375.0)); gl_FragColor = q-q.yzww*vec4(1.0/255.0, 1.0/255.0, 1.0/255.0, 0.0); }`;
+void main(){ float a, b; if (vk.x > 16.5 && vk.x < 17.5) discard; if (vk.x > 13.5 && vk.x < 14.5 && leaf(vuv, vk.y, a, b) < 0.5) discard; vec4 q = fract(gl_FragCoord.z*vec4(1.0, 255.0, 65025.0, 16581375.0)); gl_FragColor = q-q.yzww*vec4(1.0/255.0, 1.0/255.0, 1.0/255.0, 0.0); }`;
 // Sky with clouds, by viewing direction; the functions are shared with the mesh shader, which reflects the sky.
 const VS_SKY = `attribute vec3 p; uniform vec3 F; uniform vec3 X; uniform vec3 Y; varying vec3 d; void main(){ gl_Position = vec4(p.xy, 0.9999, 1.0); d = F+X*p.x+Y*p.y; }`;
 const FS_SKY = `#ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -1498,7 +1524,7 @@ precision mediump float;
 #endif
 varying vec3 d;
 ${/float h2[\s\S]*?\n(?=vec2 fw)/.exec(FS_MESH)[0]}
-void main(){ vec3 c = skyc(normalize(d)); gl_FragColor = vec4(mix(c, c*c*(3.0-2.0*c), 0.32), 1.0); }`;
+void main(){ gl_FragColor = vec4(film(skyl(normalize(d))), 1.0); }`;
 const VS_PT = `attribute vec3 p; attribute vec3 c; uniform mat4 mvp; uniform float ps; varying vec3 vc;
 void main(){ gl_Position = mvp*vec4(p,1.0); gl_PointSize = ps; vc = c; }`;
 const FS_PT = `precision mediump float; varying vec3 vc; uniform float round;
@@ -1552,7 +1578,7 @@ function makeRenderer(cv) {
   };
   const mesh = prog(VS_MESH, FS_MESH), pt = prog(VS_PT, FS_PT), smp = prog(VS_SM, FS_SM), sky = prog(VS_SKY, FS_SKY);
   const buf = () => gl.createBuffer(), I4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  const st = { mesh: { b: buf(), i: buf(), count: 0 }, ghost: { b: buf(), i: buf(), count: 0 }, shade: { b: buf(), i: buf(), count: 0 }, car: { b: buf(), i: buf(), count: 0 }, quad: buf(), dyn: { p: buf(), c: buf() }, smN: 0, lm: I4, pool: new Map(), actors: [], carN: 0, tiles: [], drawn: 0, cm: I4, ci: I4 };
+  const st = { mesh: { b: buf(), i: buf(), count: 0 }, ghost: { b: buf(), i: buf(), count: 0 }, shade: { b: buf(), i: buf(), count: 0 }, car: { b: buf(), i: buf(), count: 0 }, quad: buf(), dyn: { p: buf(), c: buf() }, smN: 0, lm: I4, pool: new Map(), actors: [], carN: 0, tiles: [], cars: [], drawn: 0, cm: I4, ci: I4 };
   gl.bindBuffer(gl.ARRAY_BUFFER, st.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), gl.STATIC_DRAW);
   const SUN = mul([0.52, 0.33, 0.79], 1 / norm([0.52, 0.33, 0.79]));
   const bind = (prg, name, b, data, usage) => {
@@ -1610,9 +1636,20 @@ function makeRenderer(cv) {
     // The offset keeps points and lines on a surface visible; the camera view has none.
     if (!inCar) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); }
     drawBuf(st.mesh, mesh, visible(mvp, eye));
+    drawCars(mvp, eye);
     if (st.shade.count) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); drawBuf(st.shade); gl.depthMask(true); gl.disable(gl.BLEND); }
     gl.disable(gl.POLYGON_OFFSET_FILL);
   };
+  // Parked cars: one mesh per type and level of detail, drawn once for each car in view.
+  const drawCars = (mvp, eye) => {
+    for (const a of st.cars) {
+      const c = [a.M[12], a.M[13], a.M[14] + 0.8], w = mvp[3] * c[0] + mvp[7] * c[1] + mvp[11] * c[2] + mvp[15], d = Math.hypot(...sub(c, eye));
+      if ([0, 1].some((i) => Math.abs(mvp[i] * c[0] + mvp[4 + i] * c[1] + mvp[8 + i] * c[2] + mvp[12 + i]) > w + 6) || w < -3) continue;
+      gl.uniformMatrix4fv(mesh.u.model, false, a.M); gl.uniform3fv(mesh.u.tint, a.paint); drawBuf(meshOf(carKind(a.t), d > 28 ? 1 : 0));
+    }
+    gl.uniformMatrix4fv(mesh.u.model, false, I4);
+  };
+  const carKind = (t) => ({ key: t, mesh: (g, far) => drawCar(g, CARS[t], TINT, far), L: CARS[t].L, W: CARS[t].W });
   // Sky behind everything; X and Y are the half extents of the image plane at distance 1 along F.
   const drawSky = (F, X, Y) => {
     gl.disable(gl.DEPTH_TEST); gl.useProgram(sky.p); gl.uniform3fv(sky.u.F, F); gl.uniform3fv(sky.u.X, X); gl.uniform3fv(sky.u.Y, Y);
@@ -1641,11 +1678,11 @@ function makeRenderer(cv) {
     st.actors = [...tr.actors.filter((a) => Math.hypot(a.x - t[0], a.y - t[1]) < 200), ...tr.lamps().filter((a) => Math.hypot(a.x - t[0], a.y - t[1]) < 120)].map((a) => {
       const [gx, gy] = a.lane ? tr.w.T.grad(a.x, a.y) : [0, 0], c = Math.cos(a.yaw), s = Math.sin(a.yaw); let f = [c, s, gx * c + gy * s], n = [-gx, -gy, 1]; f = mul(f, 1 / norm(f)); n = mul(n, 1 / norm(n)); const l = cross(n, f);
       const d = Math.hypot(a.x - t[0], a.y - t[1]);
-      return { m: meshOf(a, a.far && d > DETAIL ? 1 : 0), d, M: new Float32Array([...f, 0, ...l, 0, ...n, 0, a.x, a.y, a.z, 1]) };
+      return { m: meshOf(a, a.far && d > 28 ? 1 : 0), d, tint: a.tint || [1, 1, 1], M: new Float32Array([...f, 0, ...l, 0, ...n, 0, a.x, a.y, a.z, 1]) };
     });
   };
   const drawActors = () => {
-    for (const a of st.actors) { gl.uniformMatrix4fv(mesh.u.model, false, a.M); drawBuf(a.m); }
+    for (const a of st.actors) { gl.uniformMatrix4fv(mesh.u.model, false, a.M); gl.uniform3fv(mesh.u.tint, a.tint); drawBuf(a.m); }
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     for (const a of st.actors) if (a.d < 90 && a.m.shade.count) { gl.uniformMatrix4fv(mesh.u.model, false, a.M); drawBuf(a.m.shade); }
     gl.depthMask(true); gl.disable(gl.BLEND); gl.uniformMatrix4fv(mesh.u.model, false, I4);
@@ -1683,13 +1720,14 @@ function makeRenderer(cv) {
       gl.bindTexture(gl.TEXTURE_2D, null); gl.viewport(0, 0, N, N); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
       gl.useProgram(smp.p); gl.uniformMatrix4fv(smp.u.mvp, false, m);
       drawBuf(st.mesh, smp, visible()); drawBuf(st.ghost, smp);
+      for (const a of st.cars) { gl.uniformMatrix4fv(smp.u.mvp, false, m4.mul(m, a.M)); drawBuf(meshOf(carKind(a.t), 1), smp); }
       st.smN = N;
     } else st.smN = 0;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   };
   // The simulated car, with the LiDAR on a roof rack; origin at the sensor.
   {
-    const g = new Geo(1 << 12), m = CARS.wagon; g.at(-0.4, 0, -SENSOR_H, 0); drawCar(g, m, [0.90, 0.91, 0.92]);
+    const g = new Geo(1 << 12), m = CARS.wagon; g.at(-0.4, 0, -SENSOR_H, 0); drawCar(g, m, [0.90, 0.91, 0.92], 2);
     g.k = KIND.plain; for (const x of [-0.75, 0.05]) g.box(x + 0.4, 0, m.H + 0.02, 0.05, 1.3, 0.05, METAL); for (const y of [-0.35, 0.35]) g.box(0.05, y, m.H + 0.06, 1.0, 0.05, 0.04, METAL);
     g.cyl(0.4, 0, 0.09, 0.09, m.H + 0.08, 1.72, METAL, 14); g.cyl(0.4, 0, 0.1, 0.1, 1.72, 1.86, [0.10, 0.12, 0.30], 18); g.cyl(0.4, 0, 0.1, 0.08, 1.86, 1.91, METAL, 18);
     for (const y of [-0.27, 0.27]) g.box(0.62, y, m.H + 0.05, 0.1, 0.07, 0.07, [0.1, 0.1, 0.1]);
@@ -1725,13 +1763,14 @@ function makeRenderer(cv) {
       for (const o of world.objs) {
         if (o.type === 'wall' || o.hide) continue;
         const g = o.ghost ? ghost : solid;
-        g.k = o.col === COL.hedge ? KIND.leaf : KIND.plaster;
+        g.k = o.ghost ? KIND.tunnel : o.col === COL.hedge ? KIND.leaf : KIND.plaster;
         if (o.type === 'box') { g.at(o.cx, o.cy, o.zc - o.hz, o.yaw); g.box(0, 0, 0, 2 * o.hx, 2 * o.hy, 2 * o.hz, o.col); g.at(); }
         else if (o.type === 'cyl') g.cyl(o.cx, o.cy, o.r, o.r, o.z0, o.z1, o.col);
         else g.blob(o.cx, o.cy, o.cz, o.r, o.col, makeRng(1), 0);
       }
       mark(0); tileUp(solid, cls);
       for (const [m, g] of [[st.mesh, solid], [st.ghost, ghost], [st.shade, shade]]) upload(m, g);
+      st.cars = (world.cars || []).map((a) => { const c = Math.cos(a.yaw), s = Math.sin(a.yaw); return { ...a, M: new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, a.x, a.y, a.z, 1]) }; });
       shadowMap(world);
     },
     draw(cam, layers, pose, cutaway) {
@@ -1753,6 +1792,8 @@ function makeRenderer(cv) {
       gl.uniformMatrix4fv(mesh.u.model, false, modelOf(pose));
       gl.uniform4fv(mesh.u.tgt, [0, 0, 0, 0]);
       drawBuf(st.car);
+      gl.uniform4fv(mesh.u.tgt, cutaway ? [...t, 2] : [0, 0, 0, 2]); gl.uniformMatrix4fv(mesh.u.model, false, I4);
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); drawBuf(st.ghost); gl.disable(gl.POLYGON_OFFSET_FILL); // the tunnel, without its roof when seen from above
       gl.uniformMatrix4fv(mesh.u.model, false, I4); gl.uniform4fv(mesh.u.tgt, cutaway ? [...t, 1] : [0, 0, 0, 0]);
       // dynamic points and lines
       gl.useProgram(pt.p);
@@ -1761,13 +1802,6 @@ function makeRenderer(cv) {
         bind(pt, 'p', st.dyn.p, l.p, gl.STREAM_DRAW); bind(pt, 'c', st.dyn.c, l.c, gl.STREAM_DRAW);
         gl.uniform1f(pt.u.ps, (l.size || 1) * dpr); gl.uniform1f(pt.u.round, l.round ? 1 : 0);
         gl.drawArrays(l.mode === 'lines' ? gl.LINE_STRIP : gl.POINTS, 0, l.p.length / 3);
-      }
-      if (st.ghost.count) {
-        gl.useProgram(mesh.p);
-        gl.uniform1f(mesh.u.alpha, 0.22);
-        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-        drawBuf(st.ghost);
-        gl.depthMask(true); gl.disable(gl.BLEND);
       }
     },
   };

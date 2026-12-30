@@ -78,6 +78,7 @@
         background: linear-gradient(90deg, #30123b, #4686fb, #1be5b5, #a4fc3c, #fbb938, #e4460a, #7a0403); }
       .scenario { font-size: 0.85rem; color: var(--muted); margin-top: 6px; min-height: 2.6em; }
       #nogl { display: none; padding: 40px; text-align: center; color: var(--bad); }
+      .scroll { overflow-x: auto; max-width: 34em; margin: 6px 0; }
       ul { padding-left: 1.2em; }
       li { margin: 3px 0; }
     </style>
@@ -90,7 +91,8 @@
         A car with a spinning multi-channel LiDAR and a stereo camera drives through a 3D scene: a city block on a slope, a
         hilly park, a long tunnel, or the centre of Karlsruhe built from OpenStreetMap buildings, trees
         and streets. Each sweep is ray-cast in your browser and fed to a
-        6-DoF ICP odometry in the style of KISS-ICP (deskewing, voxel map, adaptive threshold); the camera feeds a feature-based stereo visual
+        6-DoF ICP odometry, or to eight LiDAR odometry methods of this repository, whose C++ code runs here as WebAssembly. Pick two
+        and they run side by side on the same sweeps. The camera feeds a feature-based stereo visual
         odometry on the same drive. Change the sensors, the noise and the algorithms and see where
         each one drifts, including in height, pitch and roll.
       </p>
@@ -133,7 +135,7 @@
             <span class="b" hidden><span class="sw" style="background:var(--estb)"></span><span class="nb"></span></span>
             <span><span class="sw" style="background:var(--vo)"></span>Visual odometry</span>
             <span class="a1"><span class="ramp"></span>Current sweep (height, placed with the estimate)</span>
-            <span><span class="sw" style="background:#8a8f98"></span>Local map</span>
+            <span id="mapkey"><span class="sw" style="background:#8a8f98"></span>Local map</span>
           </div>
           <p class="note" style="margin-top:4px">Drag to orbit, wheel or pinch to zoom. Whatever hides the car from the viewer is cut away.</p>
           <div id="scenario" class="scenario"></div>
@@ -242,7 +244,8 @@
         <li><b>Moving traffic.</b> In the city, cars and buses keep to the right, keep their distance and stop at red, and pedestrians walk around the blocks and over the zebra crossings. They go straight on only, and the signals turn green for the simulated car, so it never stops. Karlsruhe and the tunnel have a car ahead on the same road, Karlsruhe and the park have pedestrians beside it. Moving cars and people are boxes and cylinders to the LiDAR, which meets each one where it was at that moment of the sweep, and they carry landmarks for the camera. The VO drops points that move; the LiDAR odometry does nothing about them. At three times the default amount, road users occasionally overlap for a moment. The code is in <a href="https://github.com/rsasaki0109/localization_zoo/blob/main/docs/simulator/traffic.js">traffic.js</a>.</li>
         <li><b>Motion.</b> 10 Hz. The car starts from standstill and follows the loop with pure pursuit (yaw acceleration limited to 0.6 rad/s²), its speed swinging ±30 % around the slider value over 20 s. It slows for corners (lateral acceleration ≤ 1.5 m/s²), so the slider is an upper limit there. It sits on the terrain, so it climbs, pitches and rolls. The sensor is 1.8 m above the ground.</li>
         <li><b>LiDAR.</b> Uniformly spaced channels over the stated vertical field of view (a simplification: real sensors space them unevenly), one full turn per sweep, Gaussian range noise, returns under 1.5 m dropped. With the rolling sweep on, each azimuth column is cast from the pose at its own time but reported in the end-of-sweep frame, as a driver does.</li>
-        <li><b>Odometry.</b> Constant-velocity prediction; optional deskewing with that prediction; voxel downsampling to half the map voxel (for the map) and 1.5× the map voxel (for registration); Gauss-Newton ICP on SE(3) against a voxel-hashed local map (at most 20 points per voxel, 27-voxel neighbour search, map cropped at the maximum range), with a Geman-McClure kernel and light Levenberg damping. The adaptive threshold follows KISS-ICP: σ is the RMS of the model deviation (prediction vs. result), the gate is 3σ and the kernel scale σ/3. No loop closure and no IMU.</li>
+        <li><b>Methods from the repository.</b> KISS-ICP, GenZ-ICP, Adaptive-ICP, Student-T-LO, TrICP-LO, GNC-LO, LiTAMIN2 and IMLS-SLAM are the C++ code under <a href="https://github.com/rsasaki0109/localization_zoo/tree/main/papers">papers/</a>, compiled unchanged. They are this repository's implementations, not the authors' programs. Each has one fixed setting, taken from the repository's benchmark program and not tuned for this simulator: KISS-ICP, LiTAMIN2 and IMLS-SLAM the one that follows the paper or the original code, the others the program's default. Two chosen methods get the same sweeps, each deskewed with its own last motion. On 40 sweeps of the city without motion distortion, their errors were compared with those of the benchmark program: equal for LiTAMIN2, within 0.02 m for six others, and GenZ-ICP fell behind in both, by different amounts (RMSE 2.2 m here, 8.6 m there). Browsers use 32-bit addresses, which changes the order in which points are stored, and with it small details of the result. The code is in <a href="https://github.com/rsasaki0109/localization_zoo/tree/main/evaluation/wasm">evaluation/wasm</a>.</li>
+        <li><b>Built-in ICP.</b> In the style of KISS-ICP. Constant-velocity prediction; optional deskewing with that prediction; voxel downsampling to half the map voxel (for the map) and 1.5× the map voxel (for registration); Gauss-Newton ICP on SE(3) against a voxel-hashed local map (at most 20 points per voxel, 27-voxel neighbour search, map cropped at the maximum range), with a Geman-McClure kernel and light Levenberg damping. The adaptive threshold follows KISS-ICP: σ is the RMS of the model deviation (prediction vs. result), the gate is 3σ and the kernel scale σ/3. No loop closure and no IMU.</li>
         <li><b>Residual.</b> Point-to-plane by default: normals come from PCA of map neighbours, and a correspondence whose neighbourhood is not planar (for example a single scan ring) is skipped. KISS-ICP itself uses point-to-point, which is offered as an option. On this simulated sensor point-to-point fails from the start: the scan rings on the smooth ground move with the car, matching them favours "no motion", and the estimate stays behind. This is a result of this simulator, not a statement about KISS-ICP on real data.</li>
         <li><b>Constraint ratio.</b> Smallest over largest eigenvalue of the translational information of the ICP Hessian, after marginalising the rotation (Schur complement). Near zero means some direction (shown in the car frame) is not fixed by the sweep.</li>
         <li><b>Camera.</b> Rectified stereo pair with a KITTI-like geometry (1242×375 px, focal length 721 px, baseline 0.54 m, 10 Hz), global shutter, forward-looking, mounted at the LiDAR. It sees landmarks, not pixels: window corners on the facades, and random points on cars, street furniture, the ground, trunks and canopies. Landmarks between 2 and 60 m that are not occluded are measured with Gaussian pixel noise, at most 5 per cell of an 18×5 image grid. Feature detection and matching are not simulated; a chosen share of matches is replaced by random ones. The texture is the same everywhere (also in the tunnel), and there is no blur, glare or darkness.</li>
@@ -252,6 +255,19 @@
 
       <h2>Things to try</h2>
       <ul>
+        <li><b>Two methods side by side:</b> choose them above the 3D view. Position error in metres after 400 sweeps (265 to 295 m, seed 7, defaults):
+          <div class="scroll"><table><thead><tr><th></th><th>City</th><th>Park</th><th>Karlsruhe</th><th>Tunnel</th></tr></thead><tbody>
+            <tr><td>Built-in ICP</td><td>0.08</td><td>0.19</td><td>0.43</td><td>232</td></tr>
+            <tr><td>Built-in ICP + camera</td><td>0.13</td><td>0.28</td><td>0.17</td><td>0.24</td></tr>
+            <tr><td>KISS-ICP</td><td>17</td><td>25</td><td>50</td><td>259</td></tr>
+            <tr><td>GenZ-ICP</td><td>248</td><td>212</td><td>106</td><td>295</td></tr>
+            <tr><td>Adaptive-ICP</td><td>4.3</td><td>12</td><td>53</td><td>233</td></tr>
+            <tr><td>Student-T-LO</td><td>2.8</td><td>0.91</td><td>3.3</td><td>169</td></tr>
+            <tr><td>TrICP-LO</td><td>3.0</td><td>0.93</td><td>41</td><td>251</td></tr>
+            <tr><td>GNC-LO</td><td>4.0</td><td>1.7</td><td>3.9</td><td>182</td></tr>
+            <tr><td>LiTAMIN2</td><td>5.0</td><td>1.7</td><td>73</td><td>232</td></tr>
+          </tbody></table></div>
+          One run each, on a simulated sensor: this is no ranking. The built-in ICP was developed on these scenes, the others come with settings meant for real KITTI data. Large errors came about in two ways. In the city KISS-ICP and LiTAMIN2 measured the distance well (288 m of 289 m), but their estimate tilted and climbed, and nearly all of the error is height. In Karlsruhe LiTAMIN2 stayed behind instead and measured 120 m of 265 m. More channels helped KISS-ICP: with 128 of them and a 0.8° step its error in the city after 150 sweeps was 0.7 m instead of 3.2 m; Student-T-LO and LiTAMIN2 gained little (0.39 instead of 0.48 m, 0.55 instead of 0.61 m). IMLS-SLAM is not in the table because it takes several times as long; in the first 40 sweeps of the city it did not leave the start, in the benchmark program either.</li>
         <li><b>Karlsruhe (OpenStreetMap):</b> the straight streets of the city centre are corridors too, milder than the tunnel: the weakest direction is usually <i>forward</i>, and the constraint ratio drops near zero on a few stretches. With the defaults (seed 7, 1500 sweeps, 1.1 km, almost two laps) the LiDAR ATE was 0.50 m, most of it an offset picked up in the first 100 m, where the car pulls away in a narrow street. With <i>Deskew</i> off it was 4.3 m, and with 16 channels, a 0.8° step and 0.05 m noise 1.5 m. With point-to-point (48 m) the estimate got lost within the first 100 m and never recovered.</li>
         <li><b>Long tunnel:</b> once both ends of the 220 m tunnel are out of range, the constraint ratio falls to zero along the forward axis and the LiDAR estimate stops or slides along the tunnel. Nothing pulls it back, so how far it goes is mostly chance: over seeds 1 to 8 the error 283 m into the drive was between 170 m and 710 m (219 m for seed 7). VO, which has texture to look at here, had an ATE of 0.62 m over the whole drive (1500 sweeps, 1.1 km, seed 7), and 0.24 to 1.1 m for seeds 1 to 4.</li>
         <li><b>LiDAR against VO:</b> ATE with the defaults (seed 7, 1500 sweeps, 1.1 km), LiDAR / VO: Karlsruhe 0.50 / 0.68 m, city block 0.15 / 0.62 m, park 0.32 / 0.39 m. VO varied over seeds 1 to 4 from 0.31 to 0.65 m in Karlsruhe, from 0.30 to 0.71 m in the city and from 0.39 to 0.66 m in the park, so only in the city is the LiDAR clearly ahead. The LiDAR matches against a local map of everything within its range, while this VO remembers only eight frames, so part of the gap is the algorithm and not the sensor.</li>
@@ -266,7 +282,7 @@
         <li><b>Point-to-point:</b> switch the residual and watch the estimate stay behind the car (see above).</li>
         <li>Set 16 channels and a 1.6° azimuth step to see how sparse a cheap sensor is, then raise the noise.</li>
       </ul>
-      <p class="note">Source: <a href="https://github.com/rsasaki0109/localization_zoo/blob/main/docs/simulator/lidar3d.html">docs/simulator/lidar3d.html</a>, together with scene3d.js, traffic.js and no other dependencies (WebGL 1).</p>
+      <p class="note">Source: <a href="https://github.com/rsasaki0109/localization_zoo/blob/main/docs/simulator/lidar3d.html">docs/simulator/lidar3d.html</a>, together with scene3d.js, traffic.js and methods.js (the compiled C++ methods, loaded when one is chosen); no other dependencies (WebGL 1). methods.js contains parts of <a href="https://eigen.tuxfamily.org/">Eigen</a> (MPL 2.0).</p>
     </main>
 
     <script src="scene3d.js"></script>
@@ -832,7 +848,7 @@ function reset() {
   for (const el of document.querySelectorAll('.na')) el.textContent = B || A.id !== 'own' ? A.short || A.name : 'LiDAR';
   for (const el of document.querySelectorAll('.nb')) el.textContent = B ? B.short || B.name : '';
   [...document.querySelectorAll('.grid3 > *')].slice(0, 18).forEach((el) => { el.hidden = 'wasm' in A; }); // what only the built-in ICP reports
-  $('showmap').parentElement.hidden = 'wasm' in A;
+  $('mapkey').hidden = $('showmap').parentElement.hidden = 'wasm' in A;
   S = { frame: 0, dist: 0 };
   S.world = env.build(makeRng(P.seed * 7919 + 1));
   S.path = densify(S.world.wps, PATH_STEP);
@@ -2238,8 +2254,9 @@ for (const id of ['env', 'seed', 'traffic', 'ma', 'mb']) $(id).addEventListener(
 // Demonstrations: all controls go to their defaults except those listed. The errors in the texts are from these runs, 400 sweeps in.
 const SHOWS = [
   { name: 'City traffic', set: { env: 'urban' }, text: 'The colored points are the LiDAR sweep. In the camera picture below, points on moving cars and people turn yellow and are left out by the visual odometry.' },
-  { name: 'Tunnel: LiDAR only', set: { env: 'tunnel' }, text: 'All cross-sections of the tunnel look the same to the LiDAR, so it cannot tell how far it has moved. Watch the colored points fall behind the car: after about 300 m the estimate is more than 200 m off.' },
-  { name: 'Tunnel: LiDAR + camera', set: { env: 'tunnel', fuse: true }, text: 'The same drive, but the LiDAR odometry also uses the motion seen by the camera. The points stay with the car: after about 300 m the estimate is only about 0.2 m off.' },
+  { name: 'KISS-ICP against LiTAMIN2', set: { env: 'urban', ma: 'kiss', mb: 'litamin2' }, text: 'Two methods of this repository, in C++, on the same sweeps. Each draws the points where it believes the car to be. Both tilt a little and climb into the air: after about 290 m KISS-ICP is 17 m too high, LiTAMIN2 5 m.' },
+  { name: 'Narrow street', set: { env: 'karlsruhe', ma: 'student', mb: 'litamin2' }, text: 'The drive starts in a narrow street of Karlsruhe. LiTAMIN2 stays behind from the start and is 50 m off after 10 s; Student-T-LO keeps up and is 3 m off after 40 s.' },
+  { name: 'Tunnel: with and without camera', set: { env: 'tunnel', ma: 'own', mb: 'cam' }, text: 'All cross-sections of the tunnel look the same to the LiDAR, so alone it cannot tell how far it has moved: after about 300 m it is more than 200 m off. With the motion seen by the camera, the same ICP is only about 0.2 m off.' },
   { name: 'Real streets', set: { env: 'karlsruhe' }, text: 'The centre of Karlsruhe, built from OpenStreetMap and elevation data. Compare the LiDAR and the camera in the error plot.' },
   { name: 'Camera gets lost', set: { env: 'karlsruhe', texture: 0.02 }, text: 'Almost nothing for the camera to hold on to: it starts to lose frames after a few seconds and is about 60 m off after 40 s, while the LiDAR does not care. See “VO frames lost” and the orange line.' },
 ];

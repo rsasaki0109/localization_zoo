@@ -587,6 +587,50 @@ function buildOsm(d, rng) {
   });
   return Object.assign(w, { B, T, ground: [0.60, 0.59, 0.55], gk: KIND.asphalt, html, route: { lead: 1, walk: [6.6, 7.4, 5.8, 8.4, 5.0], inside: inBuilding } });
 }
+// Fittings of the tunnel (x 40 to 260 m, walls at y = ±6, ceiling at 7 m) and its portals.
+function drawTunnel(g) {
+  const steel = [0.55, 0.56, 0.57], dark = [0.10, 0.10, 0.11], stone = [0.70, 0.67, 0.61];
+  for (const o of [-1, 1]) {
+    const face = (x0, x1, z0, z1, d, col, kind = KIND.plain) => { g.k = kind; const y = o * (6 - d), P = [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]]; if (o > 0) g.quad(...P, col); else g.quad(P[1], P[0], P[3], P[2], col); };
+    const board = (x0, x1, z0, z1, d, col, kind) => { g.k = KIND.plain; g.box((x0 + x1) / 2, o * (6 - d / 2), z0, x1 - x0, d, z1 - z0, dark); face(x0 + 0.03, x1 - 0.03, z0 + 0.03, z1 - 0.03, d + 0.004, col, kind); };
+    // Along the whole tunnel: cable trays, the fire main, a handrail, a gutter.
+    g.k = KIND.plain;
+    for (const [z, c] of [[5.55, 0.24], [5.95, 0.16]]) { g.box(150, o * (6 - c / 2), z, 219.6, c, 0.03, steel); g.box(150, o * (6 - c), z, 219.6, 0.02, 0.09, steel); for (let k = 0; k < 4; k++) g.box(150, o * (5.97 - (k + 0.5) * c / 4.6), z + 0.03, 219.6, 0.035, 0.035, [[0.08, 0.08, 0.09], [0.16, 0.16, 0.18], [0.55, 0.20, 0.06], [0.08, 0.08, 0.09]][k]); }
+    g.k = KIND.paint; g.tube([40.3, o * 5.86, 4.85], [259.7, o * 5.86, 4.85], 0.085, 0.085, [0.62, 0.07, 0.05], 10); g.tube([40.3, o * 5.90, 1.0], [259.7, o * 5.90, 1.0], 0.028, 0.028, [0.78, 0.79, 0.80], 8);
+    g.k = KIND.plain; g.box(150, o * 4.32, 0.028, 220, 0.24, 0.012, [0.16, 0.16, 0.17]); for (let x = 40.5; x < 260; x += 0.5) g.box(x, o * 4.32, 0.040, 0.30, 0.10, 0.003, [0.03, 0.03, 0.03]);
+    for (let x = 41.5; x < 260; x += 2) { g.box(x, o * 5.90, 5.42, 0.05, 0.20, 0.14, steel); g.box(x, o * 5.95, 0.94, 0.04, 0.10, 0.04, steel); if ((x - 41.5) % 4 === 0) g.box(x, o * 5.92, 4.74, 0.05, 0.16, 0.24, steel); }
+    // Studs at the edge line, emergency doors, call points, distance boards.
+    g.k = KIND.light; for (let x = 44; x < 258; x += 8) { g.quad([x - 0.06, o * 4.10 - 0.05, 0.075], [x + 0.06, o * 4.10 - 0.05, 0.075], [x + 0.06, o * 4.10 + 0.05, 0.075], [x - 0.06, o * 4.10 + 0.05, 0.075], [0.95, 0.80, 0.30]); }
+    for (let x = 61.5; x < 250; x += 44) {
+      const d = x + (o > 0 ? 0 : 22); if (d > 250) continue;
+      board(d - 0.95, d + 0.95, 0.05, 2.45, 0.05, [0.06, 0.34, 0.20], KIND.paint); face(d - 0.72, d - 0.02, 0.10, 2.15, 0.060, [0.09, 0.46, 0.27], KIND.paint); face(d + 0.02, d + 0.72, 0.10, 2.15, 0.060, [0.09, 0.46, 0.27], KIND.paint);
+      for (const e of [-0.62, 0.06]) { face(d + e, d + e + 0.56, 0.98, 1.06, 0.075, [0.80, 0.81, 0.82]); face(d + e + 0.14, d + e + 0.42, 1.40, 1.90, 0.070, [0.55, 0.75, 0.62], KIND.light); }
+      board(d - 0.75, d + 0.75, 2.62, 3.17, 0.07, [0.04, 0.55, 0.28], KIND.light);
+      { const s = o > 0 ? 1 : -1, m = (a, b, c, e, t = 0.035) => { const A = [d + s * a, 2.62 + b], B = [d + s * c, 2.62 + e], l = Math.hypot(B[0] - A[0], B[1] - A[1]), n = [-(B[1] - A[1]) / l * t, (B[0] - A[0]) / l * t], P = (q, k) => [q[0] + k * n[0], o * 5.915, q[1] + k * n[1]]; g.k = KIND.light; const Q = [P(A, -1), P(B, -1), P(B, 1), P(A, 1)]; g.quad(...(s > 0 ? Q : [Q[1], Q[0], Q[3], Q[2]]), [0.95, 1, 0.96]); };   // running figure, arrow and doorway
+        m(-0.10, 0.44, -0.04, 0.44, 0.045); m(-0.12, 0.36, -0.16, 0.22, 0.04); m(-0.12, 0.34, -0.01, 0.30); m(-0.14, 0.34, -0.26, 0.30); m(-0.16, 0.22, -0.04, 0.17); m(-0.04, 0.17, -0.06, 0.07); m(-0.16, 0.22, -0.24, 0.13); m(-0.24, 0.13, -0.34, 0.13); m(0.14, 0.07, 0.14, 0.47); m(0.14, 0.46, 0.34, 0.46); m(0.34, 0.47, 0.34, 0.07); m(-0.64, 0.27, -0.42, 0.27); m(-0.64, 0.27, -0.55, 0.36, 0.025); m(-0.64, 0.27, -0.55, 0.18, 0.025); }
+      const c = d + 4.4; board(c - 0.42, c + 0.42, 0.75, 1.95, 0.06, [0.72, 0.09, 0.07], KIND.paint); face(c - 0.30, c + 0.30, 1.05, 1.60, 0.07, [0.80, 0.82, 0.82], KIND.glass); board(c - 0.30, c + 0.30, 2.10, 2.50, 0.06, [0.90, 0.30, 0.05], KIND.light);
+      const t = 'SOS'; [...t].forEach((ch, i) => { for (const [a, b, e, f] of GLYPH[ch]) { const k = (i - 1) * 0.17, U = (u) => c + (o > 0 ? 1 : -1) * (k + (u - 1) * 0.055), V = (v) => 2.20 + v * 0.05, T = 0.014; const x0 = Math.min(U(a), U(e)) - T, x1 = Math.max(U(a), U(e)) + T, z0 = Math.min(V(b), V(f)) - T, z1 = Math.max(V(b), V(f)) + T; face(x0, x1, z0, z1, 0.07, [1, 1, 1], KIND.light); } });
+    }
+    // Ceiling lamps in their housings.
+    for (let x = 45.5; x < 254; x += 8) { const y = o * 3; g.k = KIND.plain; g.box(x, y, 6.90, 2.8, 0.52, 0.09, [0.30, 0.31, 0.32]); g.k = KIND.light; g.quad([x - 1.3, y + 0.2, 6.895], [x + 1.3, y + 0.2, 6.895], [x + 1.3, y - 0.2, 6.895], [x - 1.3, y - 0.2, 6.895], [1, 0.97, 0.90]); }
+  }
+  // Portals: a dressed frame around the opening, a coping with a railing on the walls, name board, lane signals.
+  for (const [X, d] of [[40, -1], [260, 1]]) {
+    g.k = KIND.plaster;
+    for (const o of [-1, 1]) {
+      for (let k = 0; k < 12; k++) g.box(X + d * 0.12, o * (6.42 + (k & 1 ? 0.10 : 0)), k * 0.6, 0.28, k & 1 ? 1.04 : 0.84, 0.57, stone.map((c) => c * (k & 1 ? 1 : 0.93)));
+      g.box(X + d * 0.10, o * 15.4, 8.38, 0.5, 15.6, 0.22, stone); g.box(X + d * 0.06, o * 15.4, 0, 0.14, 16, 0.5, stone.map((c) => c * 0.8));
+      for (const y of [14.9, 22.6]) g.box(X + d * 0.12, o * y, 0, 0.30, 0.9, 8.38, stone.map((c) => c * 0.95));
+      g.k = KIND.plain; for (const z of [8.95, 9.30]) g.tube([X, o * 7.5, z], [X, o * 23, z], 0.022, 0.022, [0.32, 0.38, 0.36], 6, false); for (let y = 7.6; y < 23.1; y += 1.54) g.tube([X, o * y, 8.55], [X, o * y, 9.32], 0.026, 0.026, [0.32, 0.38, 0.36], 6); g.k = KIND.plaster;
+    }
+    g.box(X + d * 0.12, 0, 7.02, 0.30, 13.9, 0.62, stone); g.box(X + d * 0.18, 0, 7.64, 0.46, 14.0, 0.20, stone.map((c) => c * 1.05)); g.box(X + d * 0.02, 0, 7.84, 0.30, 13.9, 0.42, stone.map((c) => c * 0.9));
+    const up = (y0, y1, z0, z1, e, col, kind) => { g.k = kind; const x = X + d * (0.275 + e), Q = [[x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1]]; g.quad(...(d > 0 ? Q : [Q[1], Q[0], Q[3], Q[2]]), col); };
+    up(-1.9, 1.9, 7.08, 7.58, 0.01, [0.05, 0.20, 0.42], KIND.paint);
+    [...'TUNNEL 220 M'].forEach((ch, i, A) => { for (const [a, b, e, f] of GLYPH[ch]) { const U = (u) => d * ((i - (A.length - 1) / 2) * 0.29 + (u - 1) * 0.085), V = (v) => 7.18 + v * 0.075, P0 = [U(a), V(b)], P1 = [U(e), V(f)], l = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]) || 1, t = [(P1[0] - P0[0]) / l * 0.02, (P1[1] - P0[1]) / l * 0.02], x = X + d * 0.295, W = (q, m, n) => [x, q[0] + m * t[0] - n * t[1], q[1] + m * t[1] + n * t[0]]; g.k = KIND.light; const Q = [W(P0, -1, -1), W(P1, 1, -1), W(P1, 1, 1), W(P0, -1, 1)]; g.quad(...Q, [0.92, 0.94, 0.95], null, [d, 0, 0]); } });
+    for (const o of [-1, 1]) { const y = o * 3; g.k = KIND.plain; g.box(X + d * 0.32, y, 7.04, 0.10, 0.66, 0.60, [0.05, 0.05, 0.055]); const go = o * d > 0; g.k = KIND.light; const x = X + d * 0.375, B = (y0, z0, y1, z1) => { const l = Math.hypot(y1 - y0, z1 - z0), t = [(y1 - y0) / l * 0.03, (z1 - z0) / l * 0.03]; g.quad([x, y + y0 + t[1], z0 - t[0]], [x, y + y1 + t[1], z1 - t[0]], [x, y + y1 - t[1], z1 + t[0]], [x, y + y0 - t[1], z0 + t[0]], go ? [0.15, 0.90, 0.40] : [0.95, 0.12, 0.08], null, [d, 0, 0]); }; if (go) { B(0, 7.54, 0, 7.14); B(0, 7.12, -0.15, 7.28); B(0, 7.12, 0.15, 7.28); } else { B(-0.17, 7.17, 0.17, 7.51); B(-0.17, 7.51, 0.17, 7.17); } }
+  }
+  g.k = KIND.plain;
+}
 const OSM_LOADING = {};
 function loadOsm(key) {
   if (OSM_LOADING[key]) return;
@@ -652,7 +696,7 @@ const ENVS = {
     },
   },
   tunnel: {
-    text: 'A 220 m tunnel with smooth walls on one side of the loop. In its middle neither end is in range, so nothing fixes the position along the tunnel: the classic degenerate case for LiDAR.',
+    text: 'A 220 m tunnel with smooth walls on one side of the loop. In its middle neither end is in range, so nothing fixes the position along the tunnel: the classic degenerate case for LiDAR. Pipes, doors, signs and lamps are only drawn: the sensors see bare walls.',
     build(rng) {
       const B = [-60, -50, 360, 110];
       const T = new Terrain(() => 0, B, 4);
@@ -679,7 +723,10 @@ const ENVS = {
       }
       const rd = makeRng(Math.floor(rng.u() * 2 ** 31));
       for (const [x, y, sx, sy, h] of plots) addBuilding(w, [[x - sx / 2, y - sy / 2], [x + sx / 2, y - sy / 2], [x + sx / 2, y + sy / 2], [x - sx / 2, y + sy / 2]], 0, h, rd);
-      // Inside the tunnel only flat paint and flush lights are added, so its walls stay smooth to the LiDAR.
+      // The LiDAR sees smooth walls. What is drawn on them is flush, or runs along the whole tunnel, so it would not tell the LiDAR where it is.
+      w.shell = drawTunnel;
+      w.models.push((g) => { const q = makeRng(5); for (const x of [41.5, 258.5]) for (const o of [-1, 1]) for (let y = 8.5; y < 22; y += 1.7) { const r = 0.35 + 0.25 * q.u(), c = [[x, o * y, 8.55, r], [x + 0.5 * (q.u() - 0.5), o * (y + 0.5), 8.45, 0.8 * r]]; foliage(g, c, [0.34, 0.45, 0.22], q, 90, 0.16); }
+        for (const o of [-1, 1]) for (let x = 46; x < 256; x += 3 + 5 * q.u()) { const r = 0.35 + 0.35 * q.u(), y = o * (20.5 + 1.6 * q.u()); foliage(g, [[x, y, 8.55, r], [x + 0.8 * r, y, 8.45, 0.75 * r]], [0.33, 0.45, 0.21], q, 60, 0.18); } });
       w.models.push((g) => {
         for (let i = 0; i < 4; i++) {
           const a = wps[i], b = wps[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, at = (q, o) => [a[0] + ux * q - uy * o, a[1] + uy * q + ux * o];
@@ -688,7 +735,6 @@ const ENVS = {
           for (const o of [-3.9, 3.9]) g.strip(T, at(5, o), at(L - 5, o), 0.07, 0.05, [0.9, 0.9, 0.87]);
         }
         g.k = KIND.paving; g.strip(T, [40, 0], [260, 0], 6, 0.02, [0.60, 0.60, 0.58], 0);
-        g.k = KIND.light; for (let x = 44; x < 258; x += 8) for (const y of [-3, 3]) g.quad([x, y + 0.2, 6.97], [x + 3, y + 0.2, 6.97], [x + 3, y - 0.2, 6.97], [x, y - 0.2, 6.97], [1, 0.95, 0.80]);
       });
       addGrass(w, densify(wps, 2), 4.2, makeRng(78), (x, y) => x > 39 && x < 261 && Math.abs(y) < 24);
       return Object.assign(w, { B, ground: [0.38, 0.49, 0.29], gk: KIND.grass, route: { lead: 1 } });
@@ -1382,7 +1428,7 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec3 vc; varying float fog; varying vec3 vp; varying vec3 vn; varying vec2 vk; varying vec2 vuv; varying vec3 vs;
-uniform vec3 bg; uniform float alpha; uniform vec3 eye; uniform vec3 L; uniform sampler2D sm; uniform float smN; uniform vec4 tgt; uniform sampler2D sc; uniform float scN; uniform mat4 cm; uniform mat4 ci;
+uniform vec3 bg; uniform float alpha; uniform vec3 eye; uniform vec3 L; uniform sampler2D sm; uniform float smN; uniform vec4 tgt; uniform sampler2D sc; uniform float scN; uniform mat4 cm; uniform mat4 ci; uniform float tunnel;
 float h2(vec2 p){ vec3 q = fract(vec3(p.xyx)*0.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
 vec3 skyc(vec3 d){ float h = max(d.z, 0.0); vec3 c = mix(vec3(0.76, 0.86, 0.95), vec3(0.20, 0.44, 0.80), pow(h, 0.60)); vec2 q = d.xy/(h+0.12)*1.3;
@@ -1425,6 +1471,18 @@ vec3 envl(vec3 d, float blur){
   float az = atan(d.y, d.x)*3.2, c = floor(az), f = fract(az), top = 0.20+0.20*h2(vec2(c, 7.0)), w = 0.02+blur; vec3 h = mix(vec3(0.36, 0.30, 0.24), vec3(0.62, 0.56, 0.47), h2(vec2(c, 3.0)));
   h *= 0.75+0.5*smoothstep(-0.2, 0.9, dot(normalize(d.xy+0.001), L.xy)*-1.0); vec2 g = fract(vec2(f*5.0, d.z*22.0)); h *= 1.0-(1.0-smoothstep(0.0, 0.10, blur))*0.45*step(0.35, g.x)*step(0.35, g.y);
   vec3 r = mix(vec3(0.085, 0.085, 0.09), lin(h)*1.1, smoothstep(-w, w, d.z)); return mix(r, skyl(vec3(d.xy, max(d.z, 0.0))), smoothstep(top-w, top+w, d.z)); }
+// Inside of the tunnel (x 40 to 260 m, 12 m wide, 7 m high): light of the two rows of ceiling lamps, one every 8 m, and what a shiny surface shows.
+float lamps(vec3 p, vec3 n){
+  float e = 0.0, x0 = 45.5+8.0*floor((p.x-45.5)/8.0+0.5);
+  for (int i = -1; i < 2; i++) for (int j = 0; j < 2; j++) { float x = x0+8.0*float(i); if (x < 45.0 || x > 254.0) continue; vec3 v = vec3(x, j == 0 ? -3.0 : 3.0, 6.9)-p; float d = dot(v, v)+0.25; e += max(dot(n, v), 0.0)*max(v.z, 0.0)/(d*d); }
+  return e; }
+vec3 enamel(float z){ return z > 3.3 ? vec3(0.20, 0.20, 0.19) : z > 1.10 && z < 1.42 ? vec3(0.02, 0.09, 0.22) : vec3(0.62, 0.62, 0.58); }
+vec3 inside(vec3 p, vec3 q, float blur){
+  float ty = ((q.y > 0.0 ? 6.0 : -6.0)-p.y)/(abs(q.y) < 1e-4 ? 1e-4 : q.y), tz = ((q.z > 0.0 ? 7.0 : 0.0)-p.z)/(abs(q.z) < 1e-4 ? 1e-4 : q.z), tx = ((q.x > 0.0 ? 260.0 : 40.0)-p.x)/(abs(q.x) < 1e-4 ? 1e-4 : q.x), t = min(ty, tz);
+  vec3 h = p+q*min(tz, tx), c = vec3(0.05), g = p+q*min(ty, tx); float b = blur*tz, a = 1.0-smoothstep(1.25-b, 1.35+b, abs(mod(h.x-41.5, 8.0)-4.0));
+  if (q.z > 0.0) c = vec3(0.12)+vec3(1.0, 0.90, 0.74)*9.0*a*(1.0-smoothstep(0.2-0.1*b, 0.25+b, abs(abs(h.y)-3.0)))/(1.0+3.0*b);
+  vec3 wall = enamel(clamp(g.z, 0.0, 7.0))*(0.30+0.18*cos((g.x-45.5)*0.785)); float w = 0.01+4.0*blur;
+  return mix(c, wall, smoothstep(-w, w, (tz-ty)/max(t, 0.1)))+vec3(0.9, 1.0, 1.1)*0.8*smoothstep(-w, w, (t-tx)/max(t, 0.1)); }
 bool in4(vec2 f, float x0, float x1, float y0, float y1){ return f.x > x0 && f.x < x1 && f.y > y0 && f.y < y1; }
 void main(){
   // Cutaway: open the view cone between the eye and the car.
@@ -1433,6 +1491,8 @@ void main(){
     if (t > 0.0 && t < 1.0) { float d = length(vp-tgt.xyz-a*t)/((1.0-t)*length(a)*(tgt.w > 1.5 ? 0.10 : 0.30)+0.5); if (d < 0.8+0.25*h2(gl_FragCoord.xy)) discard; }
   }
   vec3 col = vc, n = normalize(vn), view = normalize(eye-vp); float k = vk.x, dist = length(eye-vp), fine = 1.0-smoothstep(40.0, 130.0, dist), spec = 0.0, lit = 0.0, mir = 0.0; vec3 em = vec3(0.0);
+  bool tn = tunnel > 0.5 && vp.x > 40.02 && vp.x < 259.98 && abs(vp.y) < 6.05 && vp.z < 7.02;
+  if (tunnel > 0.5 && tgt.w > 1.5 && ((k > 17.5 && dot(n, view) < 0.0) || (vp.z > 6.8 && vp.z < 8.3 && abs(vp.y) < 7.02 && (n.z > -0.5 ? abs(n.x) < 0.5 || eye.z > 6.5 : dot(n, view) < 0.0)))) discard;  // from above, the tunnel has no roof
   float dl = max(dot(n, L), 0.0), sh = dl > 0.0 ? shadow()*carSh(n) : 0.0, under = 1.0; vec3 q = reflect(-view, n); float fr = pow(1.0-max(dot(n, view), 0.0), 4.0);
   if (k > 0.5 && k < 1.5) {
     vec2 c = floor(vuv), f = fract(vuv), w = fw(vuv); float sd = floor(vk.y*127.0+0.5)/127.0, r = h2(c+floor(sd*917.0)); bool gr = vuv.y < 1.0, shop = sd > 0.7 && gr, door = !shop && gr && mod(c.x+floor(sd*127.0+0.5), 4.0) < 0.5;
@@ -1478,12 +1538,22 @@ void main(){
     id = mix(id, 0.5, far); col *= (0.78+0.44*id)*(1.0-0.22*(1.0-far)*(1.0-smoothstep(0.0, 0.035, rib))); col.r *= 0.9+0.25*id;
     float ds = dot(n, L); sh = mix(0.22, 1.0, shadow()); dl = max(0.72*ds+0.28, 0.06); float bk = pow(max(dot(-view, L), 0.0), 2.0); col *= mix(vec3(0.98, 1.0, 0.98), vec3(1.25, 1.22, 0.80), 0.5*bk+0.3*id); // light passes through leaves
   } else if (k > 17.5) {
-    if (tgt.w > 1.5 && (dot(n, view) < 0.0 || (vp.z > 6.9 && abs(vp.y) < 7.02 && n.z > -0.5 && (abs(n.x) < 0.5 || eye.z > 6.5)))) discard;                                                                                                               // tunnel: enamel panels, a guide stripe, concrete above
-    float u = abs(n.x) > 0.5 ? vp.y : vp.x; vec2 g = vec2(u/2.0, vp.z/1.1), w = fw(g); float pn = step(vp.z, 3.3)*(1.0-abs(n.z)), j = max(ln(fract(g.x), 0.0, 0.010, w.x), ln(fract(g.y), 0.0, 0.016, w.y));
-    vec3 c1 = vec3(0.86, 0.87, 0.84)*(0.90+0.10*h2(floor(g)))*(1.0-0.45*j); c1 = mix(c1, vec3(0.10, 0.28, 0.46), step(1.10, vp.z)*step(vp.z, 1.42)); c1 *= 0.62+0.38*smoothstep(0.0, 1.3, vp.z);
-    vec3 c2 = vc*(0.72+0.22*ns(vec2(u*0.7, vp.z*0.9))+0.12*ns(vec2(u*5.0, vp.z)))*(1.0-0.35*ln(fract(u/8.0), 0.0, 0.006, fw(vec2(u/8.0)).x)); col = mix(c2, c1, pn);
-    if (n.z > 0.5 && abs(vp.y) > 7.0) { col = vec3(0.38, 0.49, 0.29)*(0.70+0.34*ns(vp.xy*0.4)+0.22*fine*ns(vp.xy*3.1)); }                        // turf on the hill
-    if (abs(vp.y) < 6.2 && abs(vp.y) > 5.5 || n.z < -0.5) lit = 0.16+0.16*smoothstep(2.0, 0.0, abs(fract(vp.x/8.0-5.7)-0.5)*4.0);
+    float u = abs(n.x) > 0.5 ? vp.y : vp.x, d8 = fract((vp.x-41.5)/8.0);
+    if (tn && abs(n.z) < 0.5) {                                                                                                       // lining: enamel panels with a guide stripe, concrete above
+      vec2 g = vec2(u/1.6, vp.z/1.1), w = fw(g), f = fract(g); float pn = step(vp.z, 3.3), j = max(ln(f.x, 0.0, 0.008, w.x), ln(f.y, 0.0, 0.012, w.y)), dirt = smoothstep(1.3, 0.0, vp.z)*(0.35+0.65*ns(vec2(u*2.2, vp.z*1.5)));
+      vec3 c1 = vec3(0.84, 0.84, 0.81)*(0.94+0.06*h2(floor(g))); c1 = mix(c1, vec3(0.08, 0.26, 0.47), rc(vec2(0.5, vp.z), vec2(0.0, 1.10), vec2(1.0, 1.42), max(fw(vp.zz), 0.004)));
+      c1 *= (1.0-0.55*j)*(1.0-0.45*dirt)*(1.0-0.12*fine*smoothstep(0.5, 0.9, ns(vec2(u*9.0, vp.z*0.5))));
+      vec2 bolt = abs(f-vec2(0.5, 0.5))-vec2(0.44, 0.40); c1 *= 1.0-0.35*fine*(1.0-smoothstep(0.004, 0.010, length(bolt*vec2(1.6, 1.1))));
+      vec3 c2 = vec3(0.50, 0.49, 0.47)*(0.80+0.16*ns(vec2(u*0.35, vp.z*0.6))+0.10*ns(vec2(u*3.0, vp.z*2.0))+0.08*fine*ns(vec2(u*16.0, vp.z*16.0)));
+      c2 *= 1.0-0.30*smoothstep(0.62, 0.86, ns(vec2(u*1.7, vp.z*0.12+3.0)))*smoothstep(3.2, 6.5, vp.z); vec2 hh = vec2(fract(u/2.0)-0.5, fract((vp.z-3.3)/1.85)-0.5)*vec2(2.0, 1.85); c2 *= 1.0-0.5*fine*(1.0-smoothstep(0.035, 0.05, length(hh)));
+      vec2 w8 = fw(vec2(u/8.0)); c2 *= 1.0-0.55*ln(fract((u-41.5)/8.0), 0.0, 0.004, w8.x); c2 *= 1.0-0.30*ln(fract((vp.z-3.3)/1.85), 0.0, 0.010, fw(vp.zz/1.85).x);
+      col = mix(c2, c1, pn); mir = pn*(0.09+0.36*fr); }
+    else if (tn) { col = vec3(0.47, 0.46, 0.44)*(0.80+0.18*ns(vp.xy*vec2(0.4, 0.9))+0.12*ns(vp.xy*5.0))*(1.0-0.5*ln(d8, 0.0, 0.006, fw(vec2(vp.x/8.0)).x)); }
+    else if (n.z > 0.5) { if (abs(vp.y) > 7.0) { float b1 = ns(vp.xy*vec2(31.0, 11.0)); col = vec3(0.38, 0.49, 0.27)*(0.62+0.30*ns(vp.xy*0.12)+0.20*ns(vp.xy*0.7)+0.35*fine*(b1-0.3)); col.r += 0.06*ns(vp.xy*0.35+9.0); } }
+    else {                                                                                                                            // retaining walls: courses of stone
+      vec2 b = vec2(u/1.1, vp.z/0.46); b.x += 0.5*mod(floor(b.y), 2.0)+0.35*h2(vec2(floor(b.y), 2.0)); vec2 w = fw(vec2(u/1.1, vp.z/0.46)), f = fract(b); float r = h2(floor(b)), far = clamp(max(w.x, w.y)*1.5, 0.0, 1.0);
+      vec3 st = mix(vec3(0.50, 0.46, 0.40), vec3(0.62, 0.58, 0.51), r)*(0.78+0.20*ns(vec2(u, vp.z)*6.0)+0.14*ns(vec2(u, vp.z)*23.0)); float mo = max(ln(f.x, 0.0, 0.018, w.x), ln(f.y, 0.0, 0.040, w.y));
+      st *= 0.88+0.24*(smoothstep(0.0, 0.25, f.y)-smoothstep(0.75, 1.0, f.y))*(1.0-far); col = mix(st, vec3(0.40, 0.38, 0.34), mo); col *= 1.0-0.35*smoothstep(0.5, 0.85, ns(vec2(u*1.1, vp.z*0.18)))*smoothstep(1.5, 8.5, vp.z); col = mix(col, vec3(0.25, 0.32, 0.16), 0.55*smoothstep(1.0, 0.0, vp.z)*ns(vec2(u*1.5, 3.0))); }
   } else if (k > 16.5) {                                                                                                               // blades of grass
     if (dist > 45.0) discard; float x = vuv.x*9.0+vk.y*40.0, c = floor(x), hh = 0.45+0.55*h2(vec2(c, vk.y*90.0)), e = abs(fract(x)-0.5+0.35*(h2(vec2(c, 4.0))-0.5)*vuv.y); if (vuv.y > hh || e > 0.36*(1.0-vuv.y/hh)+0.03) discard;
     col *= 0.88+0.50*vuv.y; dl = max(L.z, 0.0); sh = shadow()*carSh(vec3(0.0, 0.0, 1.0));
@@ -1503,8 +1573,14 @@ void main(){
   else if (k > 8.5) col *= 0.93+0.12*ns(vp.xy*1.7+vp.z*2.1);
   if (scN > 0.5) { vec3 c = (ci*vec4(vp, 1.0)).xyz; if (c.z < -0.9) { vec2 d = max(abs(c.xy-vec2(-0.4, 0.0))-vec2(1.95, 0.62), 0.0); under = 1.0-0.72*exp(-dot(d, d)*9.0)*max(n.z, 0.0)*(1.0-step(0.1, abs(c.z+${SENSOR_H.toFixed(3)}))); } }
   vec3 amb = under*mix(vec3(0.24, 0.21, 0.18), vec3(0.42, 0.53, 0.72), n.z*0.5+0.5);
+  if (tn) {
+    float day = exp(-min(vp.x-40.0, 260.0-vp.x)/7.0), corner = smoothstep(0.0, 1.2, 6.05-abs(vp.y))*0.35+0.65; if (abs(n.y) > 0.5) corner = 0.75+0.25*smoothstep(0.0, 1.0, vp.z);
+    amb = mix(under*corner*(vec3(0.120, 0.116, 0.108)*(n.z < -0.5 ? 1.5 : 1.0)+vec3(1.0, 0.93, 0.81)*42.0*max(lamps(vp, n)-0.004, 0.0)), amb, day);
+    if (k > 1.5 && k < 2.5) mir = 0.02+0.55*fr; else if (k > 6.5 && k < 7.5) mir = 0.01+0.18*fr; else if (k > 15.5 && k < 16.5) mir = 0.02+0.30*fr;
+    if (mir > 0.0) em = mix(inside(vp, q, k > 10.5 && k < 11.5 ? 0.02 : k > 17.5 ? 0.06 : k > 4.5 && k < 5.5 ? 0.01 : 0.12+0.06*ns(vp.xy*3.0)), em, day*step(4.5, k)*step(k, 11.5))*1.6; spec *= day;
+  }
   vec3 o = lin(col)*mix(amb+vec3(2.75, 2.40, 1.95)*dl*sh, vec3(2.4), lit); o = mix(o, em*mix(0.55, 1.0, max(sh, 0.4)), mir)+spec*vec3(1.0, 0.94, 0.84);
-  col = film(mix(o, lin(bg)*1.8, fog));
+  col = film(mix(o, tn ? vec3(0.50, 0.48, 0.44) : lin(bg)*1.8, tn ? 0.45*fog : fog));
   gl_FragColor = vec4(col, alpha); }`;
 const VS_SM = `attribute vec3 p; attribute vec4 n; attribute vec4 c; attribute vec2 uv; uniform mat4 mvp; varying vec2 vuv; varying vec2 vk;
 void main(){ gl_Position = mvp*vec4(p,1.0); vuv = uv; vk = vec2(c.a*255.0, n.w); }`;
@@ -1633,7 +1709,7 @@ function makeRenderer(cv) {
     gl.useProgram(mesh.p);
     gl.uniformMatrix4fv(mesh.u.mvp, false, mvp); gl.uniformMatrix4fv(mesh.u.model, false, I4); gl.uniformMatrix4fv(mesh.u.lm, false, st.lm);
     gl.uniform3fv(mesh.u.eye, eye); gl.uniform3fv(mesh.u.L, SUN); gl.uniform3fv(mesh.u.bg, bg); gl.uniform1f(mesh.u.alpha, 1);
-    gl.uniform1f(mesh.u.fog0, fog0); gl.uniform1f(mesh.u.fogR, fogR); gl.uniform4fv(mesh.u.tgt, tgt ? [...tgt, 1] : [0, 0, 0, 0]);
+    gl.uniform1f(mesh.u.tunnel, st.shell ? 1 : 0); gl.uniform1f(mesh.u.fog0, fog0); gl.uniform1f(mesh.u.fogR, fogR); gl.uniform4fv(mesh.u.tgt, tgt ? [...tgt, 1] : [0, 0, 0, 0]);
     gl.uniform1f(mesh.u.smN, st.smN); gl.uniform1i(mesh.u.sm, 0); gl.uniform1f(mesh.u.scN, st.carN); gl.uniform1i(mesh.u.sc, 1); gl.uniformMatrix4fv(mesh.u.cm, false, st.cm); gl.uniformMatrix4fv(mesh.u.ci, false, st.ci);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, st.ctex || null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex || null);
     // The offset keeps points and lines on a surface visible; the camera view has none.
@@ -1772,6 +1848,7 @@ function makeRenderer(cv) {
         else g.blob(o.cx, o.cy, o.cz, o.r, o.col, makeRng(1), 0);
       }
       mark(0); tileUp(solid, cls);
+      st.shell = !!world.shell; if (world.shell) world.shell(ghost);
       for (const [m, g] of [[st.mesh, solid], [st.ghost, ghost], [st.shade, shade]]) upload(m, g);
       st.cars = (world.cars || []).map((a) => { const c = Math.cos(a.yaw), s = Math.sin(a.yaw); return { ...a, M: new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, a.x, a.y, a.z, 1]) }; });
       shadowMap(world);

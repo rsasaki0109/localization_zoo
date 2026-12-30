@@ -1435,7 +1435,7 @@ void main(){
   vec3 col = vc, n = normalize(vn), view = normalize(eye-vp); float k = vk.x, dist = length(eye-vp), fine = 1.0-smoothstep(40.0, 130.0, dist), spec = 0.0, lit = 0.0, mir = 0.0; vec3 em = vec3(0.0);
   float dl = max(dot(n, L), 0.0), sh = dl > 0.0 ? shadow()*carSh(n) : 0.0, under = 1.0; vec3 q = reflect(-view, n); float fr = pow(1.0-max(dot(n, view), 0.0), 4.0);
   if (k > 0.5 && k < 1.5) {
-    vec2 c = floor(vuv), f = fract(vuv), w = fw(vuv); float r = h2(c+vk.y*917.0), sd = vk.y; bool gr = vuv.y < 1.0, shop = sd > 0.7 && gr, door = !shop && gr && r < 0.14;
+    vec2 c = floor(vuv), f = fract(vuv), w = fw(vuv); float sd = floor(vk.y*127.0+0.5)/127.0, r = h2(c+floor(sd*917.0)); bool gr = vuv.y < 1.0, shop = sd > 0.7 && gr, door = !shop && gr && mod(c.x+floor(sd*127.0+0.5), 4.0) < 0.5;
     float far = clamp(max(w.x, w.y)*2.5, 0.0, 1.0);
     col *= 0.93+0.09*ns(vp.xy*0.7+vp.z*1.3)+0.05*ns(vec2(dot(vp.xy, vec2(3.0)), vp.z*0.5));
     if (sd > 0.40 && sd < 0.56) {                                                                                                       // brick
@@ -1443,11 +1443,12 @@ void main(){
       vec3 bc = mix(vc, vec3(0.60, 0.33, 0.25), 0.75)*(0.86+0.28*h2(floor(b))); col = mix(mix(bc, vc*0.72, mo), mix(vc, vec3(0.60, 0.33, 0.25), 0.6), clamp(bw.y*1.6, 0.0, 1.0)); }
     else if (gr) col *= 1.0-0.25*max(ln(fract(vuv.y*7.0), 0.0, 0.05, w.y*7.0), 0.0);                                                     // rusticated ground floor
     vec3 trim = min(vc*1.16+0.05, 1.0); vec2 lo = vec2(0.25, 0.32), hi = vec2(0.75, 0.78), bd = vec2(0.030, 0.034);
-    if (shop) { lo = vec2(0.06, 0.12); hi = vec2(0.94, 0.78); col = mix(col, mix(vec3(0.20, 0.23, 0.26), vc*0.55, h2(vec2(sd*77.0, 3.0))), rc(f, vec2(0.02, 0.0), vec2(0.98, 0.96), w)); col = mix(col, vec3(0.90, 0.84, 0.70), rc(f, vec2(0.30, 0.845), vec2(0.70, 0.905), w)*step(0.35, ns(vec2(f.x*46.0, c.x*9.0)))); }
+    if (shop) { lo = vec2(0.06, 0.12); hi = vec2(0.94, 0.78); col = mix(col, mix(vec3(0.20, 0.23, 0.26), vc*0.55, h2(vec2(sd*77.0, 3.0))), rc(f, vec2(0.02, 0.0), vec2(0.98, 0.96), w)); }
     if (door) { lo = vec2(0.30, 0.0); hi = vec2(0.70, 0.74); }
     col = mix(col, vc*0.60, 1.0-clamp((vuv.y-0.13)/w.y+0.5, 0.0, 1.0));                                                                  // plinth
     if (sd > 0.14 && sd < 0.34 && !gr) for (int i = 0; i < 2; i++) { float x0 = i == 0 ? 0.115 : 0.765; float m = rc(f, vec2(x0, 0.31), vec2(x0+0.12, 0.79), w); vec3 sc = mix(vec3(0.24, 0.38, 0.32), vec3(0.42, 0.24, 0.18), step(0.24, sd)); col = mix(col, sc*(0.80+0.25*step(0.4, fract(vuv.y*26.0))*(1.0-far)), m); }  // shutters
     if (!shop) { col = mix(col, trim, 0.92*rc(f, lo-vec2(0.034, 0.045), hi+vec2(0.034, 0.05), w)); col = mix(col, trim*1.05, rc(f, vec2(lo.x-0.06, hi.y+0.05), vec2(hi.x+0.06, hi.y+0.085), w)); col *= 1.0-0.35*rc(f, vec2(lo.x-0.05, lo.y-0.085), vec2(hi.x+0.05, lo.y-0.045), w); }
+    if (!door && f.y < lo.y-0.05) col *= 1.0-0.16*fine*smoothstep(0.35, 0.8, ns(vec2(vuv.x*38.0, c.y*7.0+vuv.y*0.8)))*rc(vec2(f.x, 0.5), vec2(lo.x-0.05, 0.0), vec2(hi.x+0.05, 1.0), vec2(0.05))*smoothstep(0.0, lo.y, f.y);  // streaks under the sills
     float win = rc(f, lo, hi, w), inn = rc(f, lo+bd, hi-bd, w), mu = max(ln(f.x, 0.5, 0.011, w.x), shop ? max(ln(f.y, 0.32, 0.009, w.y), max(ln(f.x, 0.25, 0.009, w.x), ln(f.x, 0.75, 0.009, w.x))) : ln(f.y, 0.63, 0.011, w.y));
     vec3 frc = shop ? vec3(0.16, 0.17, 0.19) : mix(vec3(0.92, 0.92, 0.89), vec3(0.36, 0.26, 0.20), step(0.86, fract(sd*7.3)));
     if (door) { col = mix(col, vec3(0.25, 0.16, 0.11), win); col = mix(col, f.y > 0.58 ? vec3(0.14, 0.18, 0.22) : vec3(0.36, 0.23, 0.15)*(0.85+0.3*rc(fract(f*vec2(5.0, 4.0)), vec2(0.15), vec2(0.85), w*5.0)), inn*(1.0-ln(f.x, 0.5, 0.008, w.x))); }
@@ -1455,13 +1456,13 @@ void main(){
       vec2 par = -vec2(dot(view.xy, normalize(vec2(-n.y, n.x))), view.z)/max(dot(view, n), 0.25)*0.06;                                  // the interior lies behind the pane
       vec3 gl = vec3(0.09, 0.12, 0.15); vec2 g = f+par;
       if (shop) { float z = ns((vuv+par)*vec2(13.0, 9.0)); gl = vec3(0.30, 0.25, 0.18)*(0.6+0.7*g.y)+(0.35+0.65*vec3(h2(c+3.0), h2(c+5.0), h2(floor((vuv+par)*vec2(7.0, 4.0)))))*0.45*smoothstep(0.45, 0.7, z)*step(g.y, 0.55); }
-      else { float cu = r > 0.45 ? 1.0 : 0.0, half_ = 0.09+0.14*h2(c+11.0); gl = mix(gl, vec3(0.80, 0.77, 0.70)*(0.75+0.25*sin(g.x*150.0)*(1.0-far)), cu*max(step(abs(g.x-0.5), 0.26)*step(half_, abs(g.x-0.5)), step(0.74, r)*step(0.60-0.5*(r-0.74), g.y))); if (r < 0.10) gl += vec3(0.42, 0.30, 0.12); }
+      else { float cu = r > 0.45 ? 1.0 : 0.0, half_ = 0.09+0.14*h2(c+11.0); gl = mix(gl, vec3(0.80, 0.77, 0.70)*(0.75+0.25*sin(g.x*150.0)*(1.0-smoothstep(0.004, 0.013, w.x))), cu*max(step(abs(g.x-0.5), 0.26)*step(half_, abs(g.x-0.5)), step(0.74, r)*step(0.60-0.5*(r-0.74), g.y))); if (r < 0.10) gl += vec3(0.42, 0.30, 0.12); }
       mir = (0.16+0.65*fr)*inn*(1.0-mu); em = skyl(vec3(q.xy, abs(q.z)))*(q.z > 0.0 ? 0.9 : 0.25);
       gl *= 0.62+0.38*smoothstep(0.0, 0.07, hi.y-bd.y-f.y)*smoothstep(0.0, 0.05, f.x-lo.x-bd.x);
       col = mix(col, frc, win); col = mix(col, gl, inn*(1.0-mu)); }
     col *= 0.74+0.26*smoothstep(0.0, 0.8, vuv.y);                                                                                       // ambient occlusion at street level
   } else if (k > 9.5 && k < 10.5) {
-    vec2 c = floor(vuv*vec2(3.0, 1.0)), f = fract(vuv*vec2(3.0, 1.0)), w = fw(vuv*vec2(3.0, 1.0)); float r = h2(c+vk.y*311.0), sp = 1.0-clamp((f.y-0.24)/w.y+0.5, 0.0, 1.0);
+    vec2 c = floor(vuv*vec2(3.0, 1.0)), f = fract(vuv*vec2(3.0, 1.0)), w = fw(vuv*vec2(3.0, 1.0)); float r = h2(c+floor(vk.y*127.0+0.5)*3.0), sp = 1.0-clamp((f.y-0.24)/w.y+0.5, 0.0, 1.0);
     vec3 gl = mix(vec3(0.10, 0.14, 0.17), vec3(0.62, 0.62, 0.58), 0.30*step(0.78, r)*step(0.55-0.6*(r-0.78), f.y)); if (r < 0.12) gl += vec3(0.20, 0.17, 0.10);
     vec3 d = normalize(n+0.012*(vec3(h2(c), h2(c+9.0), h2(c+5.0))-0.5)); vec3 q2 = reflect(-view, d); mir = (0.34+0.55*fr)*(1.0-sp); em = skyl(vec3(q2.xy, abs(q2.z)))*(q2.z > 0.0 ? 1.0 : 0.22);
     if (vuv.y < 1.0) gl = mix(gl, vec3(0.34, 0.29, 0.21), 0.4);
@@ -1593,11 +1594,13 @@ function makeRenderer(cv) {
     const n = g.ni / 3, key = new Int32Array(n), cells = new Map(), ix = g.ix, f = g.f32; let c = 0;
     for (let t = 0; t < n; t++) {
       while (t * 3 >= cls[c][0]) c++;
-      const a = ix[t * 3] * 7, b = ix[t * 3 + 1] * 7, d = ix[t * 3 + 2] * 7, k = cls[c][1] * 1e6 + (Math.floor((f[a] + f[b] + f[d]) / 3 / TILE) + 500) * 1000 + Math.floor((f[a + 1] + f[b + 1] + f[d + 1]) / 3 / TILE) + 500;
+      const a = ix[t * 3] * 7, b = ix[t * 3 + 1] * 7, d = ix[t * 3 + 2] * 7, o = cls[c][2], k = cls[c][1] * 1e6 + (Math.floor((o ? o[0] : (f[a] + f[b] + f[d]) / 3) / TILE) + 500) * 1000 + Math.floor((o ? o[1] : (f[a + 1] + f[b + 1] + f[d + 1]) / 3) / TILE) + 500;
       let q = cells.get(k); if (!q) cells.set(k, q = { cls: cls[c][1], n: 0, at: 0, lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] });
       for (const v of [a, b, d]) for (let i = 0; i < 3; i++) { const u = f[v + i]; if (u < q.lo[i]) q.lo[i] = u; if (u > q.hi[i]) q.hi[i] = u; }
       q.n += 3; key[t] = k;
     }
+    // Both versions of a tile share one box, so that exactly one of them is drawn.
+    for (const [k, q] of cells) if (q.cls === 1) { const p = cells.get(k + 1e6); for (let i = 0; i < 3; i++) { p.lo[i] = q.lo[i] = Math.min(p.lo[i], q.lo[i]); p.hi[i] = q.hi[i] = Math.max(p.hi[i], q.hi[i]); } }
     let at = 0; const out = new Uint32Array(g.ni);
     const tiles = [...cells.keys()].sort((a, b) => a - b).map((k) => { const q = cells.get(k); q.from = q.at = at; at += q.n; return q; });
     for (let t = 0; t < n; t++) { const q = cells.get(key[t]); out[q.at++] = ix[t * 3]; out[q.at++] = ix[t * 3 + 1]; out[q.at++] = ix[t * 3 + 2]; }
@@ -1757,9 +1760,9 @@ function makeRenderer(cv) {
         const [col, k] = (world.groundAt && world.groundAt(x + st2 / 2, y + st2 / 2)) || [world.ground, world.gk || 0];
         solid.k = k; solid.quad(...v, col, null, v.map((p) => gn(p[0], p[1])));
       }
-      const cls = [], mark = (c) => { if (cls.length && cls[cls.length - 1][1] === c) cls[cls.length - 1][0] = solid.ni; else cls.push([solid.ni, c]); };
+      const cls = [], mark = (c, o) => { if (!c && cls.length && cls[cls.length - 1][1] === c) cls[cls.length - 1][0] = solid.ni; else cls.push([solid.ni, c, o]); };
       mark(0);
-      for (const f of world.models) if (f.near) { f(solid, 0); mark(1); f(solid, 1); mark(2); } else { f(solid, 1); mark(0); }
+      for (const f of world.models) if (f.near) { f(solid, 0); mark(1, f.near); f(solid, 1); mark(2, f.near); } else { f(solid, 1); mark(0); }
       for (const o of world.objs) {
         if (o.type === 'wall' || o.hide) continue;
         const g = o.ghost ? ghost : solid;

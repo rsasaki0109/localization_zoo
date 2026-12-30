@@ -19,7 +19,7 @@
     </a>
   </p>
   <p align="center">
-    <sub><a href="https://rsasaki0109.github.io/localization_zoo/simulator/lidar3d.html">3D simulator</a>: LiDAR and visual odometry in your browser, in an invented city. Recorded frame by frame, shown at 1.5× speed.</sub>
+    <sub><a href="https://rsasaki0109.github.io/localization_zoo/simulator/lidar3d.html">3D simulator</a>: LiDAR and visual odometry in your browser, in an invented city. Eight methods of this repository can be run there, two at a time. Recorded frame by frame, shown at 1.5× speed.</sub>
   </p>
   <p align="center">
     <a href="https://rsasaki0109.github.io/localization_zoo/simulator/lidar3d.html">

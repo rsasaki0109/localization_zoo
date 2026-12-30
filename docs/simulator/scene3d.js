@@ -167,6 +167,57 @@ function insetPoly(p, off) {
 }
 // p: counter-clockwise footprint; base: ground level; h: eaves height above it; low: how far the walls reach below the ground.
 // o.shared[i]: edge i is a party wall; o.near: worth the details; o.free(x, y): the spot is not inside another building.
+// The near version of a wall. Openings lie where the facade shader draws them, set back behind the wall; the panes keep the shader's
+// frames and rooms. a: left lower corner, u: direction along the wall. The LiDAR sees the flat wall.
+const SHOPS = ['CAFE', 'BAKERY', 'BOOKS', 'ICP BAR', 'LOAM', 'KISS CAFE', 'OPTIK', 'FLORIST', 'MARKET', 'SALON', 'PIZZERIA', 'RADIO', 'ATELIER', 'VOXEL'];
+function drawFacade(g, f) {
+  const { a, u, L, nb, ns, sh, base, z1, wallC, trim, seed } = f, bw = L / nb, id = Math.round(seed * 127), style = id % 4, H = z1 - base, brick = seed > 0.40 && seed < 0.56, kind = f.kind;
+  const P = (s, d, z) => [a[0] + u[0] * s + u[1] * d, a[1] + u[1] * s - u[0] * d, z], white = trim.map((c) => Math.min(1, c * 1.05)), shade = wallC.map((c) => c * 0.80);
+  // A bar on the wall from depth 0 to d, without its back; uv for the front face.
+  const bar = (s0, s1, za, zb, d, col, uv, d0 = 0) => {
+    g.quad(P(s0, d, za), P(s1, d, za), P(s1, d, zb), P(s0, d, zb), col, uv || [0, 0, s1 - s0, zb - za]); g.quad(P(s0, d, zb), P(s1, d, zb), P(s1, d0, zb), P(s0, d0, zb), col); g.quad(P(s0, d0, za), P(s1, d0, za), P(s1, d, za), P(s0, d, za), col);
+    g.quad(P(s0, d0, za), P(s0, d, za), P(s0, d, zb), P(s0, d0, zb), col); g.quad(P(s1, d, za), P(s1, d0, za), P(s1, d0, zb), P(s1, d, zb), col);
+  };
+  if (kind === KIND.curtain) {
+    g.quad(P(0, 0, base), P(L, 0, base), P(L, 0, z1), P(0, 0, z1), wallC, [0, 0, nb, ns]);
+    g.k = KIND.paint; const al = [0.60, 0.62, 0.64], step = id % 2 ? 1 : 3; for (let k = 0; k <= nb * 3; k += step) bar(Math.max(0, k * bw / 3 - 0.035), Math.min(L, k * bw / 3 + 0.035), base + (k % 3 ? sh : 0), z1, id % 2 ? 0.10 : 0.22, al);
+    g.k = KIND.plain; for (let q = 1; q <= ns; q++) bar(0, L, base + q * sh - 0.05, base + q * sh + 0.05, id % 2 ? 0.16 : 0.07, al);
+    const m = Math.floor(nb / 2) * bw; if (L > 9) { bar(m, m + bw, base + 0.86 * sh, base + 0.92 * sh, 1.5, [0.30, 0.31, 0.33]); }
+    return;
+  }
+  const cell = (m, q) => {
+    const sp = seed > 0.7 && q === 0, door = !sp && q === 0 && (m + id) % 4 === 0;
+    return sp ? [0.06, 0.12, 0.94, 0.78, 0.22] : door ? [0.30, 0, 0.70, 0.74, 0.26] : [0.25, 0.32, 0.75, 0.78, 0.17];
+  };
+  for (let m = 0; m < nb; m++) for (let q = 0; q < ns; q++) {
+    const [x0, y0, x1, y1, d] = cell(m, q), S = (x) => (m + x) * bw, Z = (y) => base + (q + y) * sh, face = (e, k, b, t, dd) => g.quad(P(S(e), dd, Z(b)), P(S(k), dd, Z(b)), P(S(k), dd, Z(t)), P(S(e), dd, Z(t)), wallC, [m + e, q + b, m + k, q + t]);
+    g.k = kind; face(0, x0, 0, 1, 0); face(x1, 1, 0, 1, 0); if (y0 > 0) face(x0, x1, 0, y0, 0); face(x0, x1, y1, 1, 0); face(x0, x1, y0, y1, -d);
+    g.k = KIND.plaster; const E = (sa, za, sb, zb) => g.quad(P(sa, 0, za), P(sb, 0, zb), P(sb, -d, zb), P(sa, -d, za), white);
+    const s0 = S(x0), s1 = S(x1), za = Z(y0), zb = Z(y1); g.quad(P(s0, 0, za), P(s0, -d, za), P(s0, -d, zb), P(s0, 0, zb), white); g.quad(P(s1, -d, za), P(s1, 0, za), P(s1, 0, zb), P(s1, -d, zb), white); g.quad(P(s0, 0, za), P(s1, 0, za), P(s1, -d, za), P(s0, -d, za), white); g.quad(P(s0, -d, zb), P(s1, -d, zb), P(s1, 0, zb), P(s0, 0, zb), shade);
+    if (seed > 0.7 && q === 0) { g.k = KIND.plain; bar(S(0.05), S(0.95), Z(0.10), Z(0.125), 0.05, [0.30, 0.31, 0.32]); continue; }
+    if (y0 === 0) { g.k = KIND.plaster; bar(s0 - 0.1, s1 + 0.1, base - 0.1, base + 0.10, 0.32, [0.66, 0.65, 0.62]); bar(s0 - 0.18, s1 + 0.18, zb + 0.08, zb + 0.18, 0.42, white); for (const s of [s0 - 0.12, s1 + 0.04]) bar(s, s + 0.08, zb - 0.16, zb + 0.08, 0.26, white); continue; }
+    g.k = KIND.plaster; bar(s0 - 0.16, s1 + 0.16, za - 0.13, za - 0.02, 0.14, white);                                                    // sill
+    if (seed > 0.14 && seed < 0.34 && q > 0) { g.k = kind; for (const x of [0.115, 0.765]) bar(S(x), S(x + 0.12), Z(0.315), Z(0.785), 0.055, shade, [m + x, q + 0.315, m + x + 0.12, q + 0.785]); } // shutters
+    g.k = KIND.plaster;
+    if (style === 1 && q === 1 || style === 2 && q > 0 && q < 3 && (m + q) % 2 === 0) {                                                  // pediment
+      const c = (s0 + s1) / 2, e = (s1 - s0) / 2 + 0.22, zp = zb + 0.10; bar(c - e, c + e, zp, zp + 0.08, 0.17, white); const A = P(c - e, 0.17, zp + 0.08), B = P(c + e, 0.17, zp + 0.08), C = P(c, 0.17, zp + 0.42);
+      g.tri(A, B, C, white); g.quad(B, P(c + e, 0, zp + 0.08), P(c, 0, zp + 0.42), C, white); g.quad(P(c - e, 0, zp + 0.08), A, C, P(c, 0, zp + 0.42), white);
+    } else if (q > 0 || style < 2) { bar(s0 - 0.20, s1 + 0.20, zb + 0.13, zb + 0.22, 0.13, white); if (brick) { g.k = KIND.plaster; bar((s0 + s1) / 2 - 0.09, (s0 + s1) / 2 + 0.09, zb - 0.02, zb + 0.24, 0.16, white); } }
+  }
+  g.k = KIND.plaster;
+  if (style !== 3) for (let q = 2; q < ns; q++) if (style === 1 || q === ns - 1) bar(0, L, base + q * sh - 0.07, base + q * sh + 0.03, 0.07, trim);
+  if (style === 0 || style === 2 || brick) for (const e of [0, 1]) for (let k = 0, z = base + sh + 0.08; z + 0.45 < z1 - 0.45; k++, z += 0.48) { const wd = k & 1 ? 0.62 : 0.40; if (L > 6) bar(e ? L - wd : 0, e ? L : wd, z, z + 0.44, 0.045, trim); } // quoins
+  if (L > 3) { bar(0, L, z1 - 0.62, z1 - 0.54, 0.07, trim); const m = Math.round(L / (style & 1 ? 0.45 : 0.9)); for (let k = 0; k < m; k++) { const s = (k + 0.5) * L / m; bar(s - 0.07, s + 0.07, z1 - 0.46, z1 - 0.22, 0.26, white); } } // brackets under the eaves
+  if (f.top) { g.k = KIND.paint; g.tube(P(0, 0.40, z1 + 0.04), P(L, 0.40, z1 + 0.04), 0.075, 0.075, [0.42, 0.44, 0.45], 7); }           // gutter
+  if (seed > 0.7 && ns > 1) {                                                                                                            // shop front: fascia board, lettering, lamps
+    const dark = mul([0.20, 0.23, 0.26], 0.9), ink = f.rng.u() < 0.5 ? [0.95, 0.90, 0.76] : [0.90, 0.72, 0.36], zs = base + 0.83 * sh, k = Math.max(1, Math.round(nb / 4)); g.k = KIND.plain;
+    bar(0.05, L - 0.05, zs - 0.05, base + 0.965 * sh, 0.09, dark); bar(0, L, base + 0.965 * sh, base + 0.99 * sh, 0.17, trim);
+    for (let i = 0; i < k; i++) {
+      const t = SHOPS[Math.floor(f.rng.u() * SHOPS.length)], hh = 0.10 * sh, cw = hh * 0.80, s0 = (i + 0.5) * L / k - t.length * cw / 2; if (t.length * cw > L / k - 0.3 || f.awn.some(([p, q]) => q > s0 - 0.1 && p < s0 + t.length * cw + 0.1)) continue;
+      [...t].forEach((c, j) => { for (const [x, y, X, Y] of GLYPH[c]) { const A = [s0 + j * cw + x * hh * 0.27, zs + y * hh / 4], B = [s0 + j * cw + X * hh * 0.27, zs + Y * hh / 4], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, e = [(B[0] - A[0]) / l * 0.018, (B[1] - A[1]) / l * 0.018], V = (q, i1, i2) => P(q[0] + i1 * e[0] - i2 * e[1], 0.105, q[1] + i1 * e[1] + i2 * e[0]); g.quad(V(A, -1, -1), V(B, 1, -1), V(B, 1, 1), V(A, -1, 1), ink); } });
+    }
+  }
+}
 function addBuilding(w, p, base, h, rng, o = {}) {
   const n = p.length, ns = Math.max(1, Math.round(h / 3.2)), sh = h / ns, shared = o.shared || p.map(() => false), near = o.near !== false;
   const seed0 = Math.floor(rng.u() * 127) / 127, seed = o.seed === undefined ? seed0 : Math.floor(o.seed * 127) / 127, wall0 = PLASTER[Math.floor(rng.u() * PLASTER.length)].map((c) => c * (0.92 + 0.1 * rng.u())), wallC = o.col || wall0;
@@ -222,7 +273,13 @@ function addBuilding(w, p, base, h, rng, o = {}) {
     }
   }
   const ds = rng.u() * 1e9;
-  w.models.push((g) => {
+  // Walls that can be seen from the drive get carved windows and mouldings in the near version.
+  const carve = p.map((a, i) => {
+    const b = p[(i + 1) % n], x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, nx = unit[i][1], ny = -unit[i][0];
+    if (!near || shared[i] || !w.wps || Math.hypot(b[0] - a[0], b[1] - a[1]) < 2) return false;
+    const d = distToPath(x + 6 * nx, y + 6 * ny, w.wps); return d < 32 && d < distToPath(x - 6 * nx, y - 6 * ny, w.wps) + 1;
+  });
+  const model = (g, simple) => {
     const r2 = makeRng(ds), trim = wallC.map((c) => Math.min(1, c * 1.12 + 0.03)), stone = wallC.map((c) => c * 0.62);
     g.seed = seed;
     for (let i = 0; i < n; i++) {
@@ -231,7 +288,8 @@ function addBuilding(w, p, base, h, rng, o = {}) {
       g.k = KIND.plaster;
       g.quad([...a, base - low], [...c, base - low], [...c, base], [...a, base], stone, [0, 0, L, low]);
       g.k = nb ? o.kind || KIND.facade : KIND.plaster;
-      g.quad([...a, base], [...c, base], [...c, z1], [...a, z1], wallC, nb ? [0, 0, nb, ns] : [0, 0, L, h]);
+      if (carve[i] && !simple) drawFacade(g, { a, u: unit[i], L, nb, ns, sh, base, z1, wallC, trim, seed, kind: g.k, shop, top: !!top, awn: extras.filter((e) => e.t === 'awning').map((e) => [e.q[3], e.q[2]].map((v) => (v[0] - a[0]) * ux + (v[1] - a[1]) * uy).concat(Math.abs((e.q[3][0] - a[0]) * nx + (e.q[3][1] - a[1]) * ny))).filter((v) => v[2] < 0.3), rng: makeRng(ds + i) });
+      else g.quad([...a, base], [...c, base], [...c, z1], [...a, z1], wallC, nb ? [0, 0, nb, ns] : [0, 0, L, h]);
       if (top) {
         g.k = shared[i] && !off[i] ? KIND.plaster : KIND.tiles;
         const A = [...a, z1], C = [...c, z1], q = [...top[i], z1 + hr], r = [...top[j], z1 + hr], sl = Math.hypot(hr, Math.hypot(top[i][0] - a[0], top[i][1] - a[1]));
@@ -292,12 +350,13 @@ function addBuilding(w, p, base, h, rng, o = {}) {
         g.k = KIND.plain; g.at(e.x, e.y, e.z, e.yaw);
         g.box(0, 0, 0, e.wd, 1.1, 0.16, trim);
         const rail = e.solid ? trim : [0.22, 0.24, 0.26], hw = e.wd / 2;
-        if (e.solid) { g.box(0, -0.52, 0.16, e.wd, 0.06, 0.95, rail); for (const s of [-1, 1]) g.box(s * (hw - 0.03), 0, 0.16, 0.06, 1.0, 0.95, rail); }
+        if (e.solid) { const pc = rail.map((c) => c * 0.88); g.box(0, -0.53, 1.09, e.wd + 0.06, 0.13, 0.05, [0.62, 0.62, 0.60]); for (let k = 0; k < 3; k++) g.quad([-hw + e.wd * (k + 0.1) / 3, -0.553, 0.28], [-hw + e.wd * (k + 0.9) / 3, -0.553, 0.28], [-hw + e.wd * (k + 0.9) / 3, -0.553, 0.98], [-hw + e.wd * (k + 0.1) / 3, -0.553, 0.98], pc); g.box(0, -0.52, 0.16, e.wd, 0.06, 0.95, rail); for (const s of [-1, 1]) g.box(s * (hw - 0.03), 0, 0.16, 0.06, 1.0, 0.95, rail); }
         else {
           g.box(0, -0.52, 1.1, e.wd, 0.06, 0.06, rail); for (const s of [-1, 1]) g.box(s * (hw - 0.03), 0, 1.1, 0.06, 1.05, 0.06, rail);
           for (let k = 0; k <= 9; k++) g.box(-hw + 0.04 + k * (e.wd - 0.08) / 9, -0.52, 0.16, 0.03, 0.03, 0.95, rail);
         }
-        if (r2.u() < 0.35) { g.k = KIND.leaf; g.box(0, -0.62, 0.85, e.wd * 0.8, 0.22, 0.3, [0.42, 0.52, 0.28]); }
+        if (r2.u() < 0.35) { const fl = [[0.75, 0.16, 0.22], [0.86, 0.80, 0.76], [0.62, 0.24, 0.50]][Math.floor(r2.u() * 3)], m = Math.round(e.wd * 2); g.box(0, -0.66, 0.90, e.wd * 0.82, 0.17, 0.16, [0.45, 0.30, 0.22]);
+          if (simple) { g.k = KIND.leaf; g.box(0, -0.66, 1.06, e.wd * 0.8, 0.22, 0.16, [0.36, 0.46, 0.24]); } else { const cl = Array.from({ length: m }, (_, i) => [e.wd * 0.8 * ((i + 0.5) / m - 0.5), -0.68, 1.10, 0.15]); foliage(g, cl, [0.32, 0.46, 0.22], r2, 26 * m, 0.09, []); foliage(g, cl.filter((_, i) => i % 2 === 0), fl, r2, 7 * m, 0.045, []); g.seed = seed; } }
         g.at();
       } else {
         g.k = KIND.plain;
@@ -307,7 +366,9 @@ function addBuilding(w, p, base, h, rng, o = {}) {
       }
     }
     g.seed = 0; g.k = 0;
-  });
+  };
+  if (carve.some((c) => c)) model.near = [p[0][0], p[0][1]];
+  w.models.push(model);
 }
 function inPoly(x, y, p) {
   let c = false;
@@ -346,8 +407,12 @@ function curve(P) {
     return P[i][1] * (1 + 2 * t) * u * u + P[i + 1][1] * (3 - 2 * t) * t * t + h * t * u * (m[i] * u - m[i + 1] * t);
   };
 }
-// Strokes on a 2 × 4 grid for the number plate.
-const GLYPH = { L: [[0, 4, 0, 0], [0, 0, 2, 0]], Z: [[0, 4, 2, 4], [2, 4, 0, 0], [0, 0, 2, 0]], O: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 0], [2, 0, 0, 0]], 1: [[1, 0, 1, 4], [1, 4, 0.3, 3.2]], 0: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 0], [2, 0, 0, 0]], 9: [[2, 0, 2, 4], [2, 4, 0, 4], [0, 4, 0, 2], [0, 2, 2, 2]], ' ': [] };
+// Strokes on a 2 × 4 grid for the number plate and the shop signs.
+const GLYPH = {
+  A: [[0, 0, 0, 3], [0, 3, 1, 4], [1, 4, 2, 3], [2, 3, 2, 0], [0, 1.7, 2, 1.7]], B: [[0, 0, 0, 4], [0, 4, 1.6, 4], [1.6, 4, 1.6, 2.1], [0, 2.1, 2, 2.1], [2, 2.1, 2, 0], [2, 0, 0, 0]], C: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 0, 2, 0]], D: [[0, 0, 0, 4], [0, 4, 1.4, 4], [1.4, 4, 2, 3.2], [2, 3.2, 2, 0.8], [2, 0.8, 1.4, 0], [1.4, 0, 0, 0]],
+  E: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 0, 2, 0], [0, 2, 1.6, 2]], F: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 2, 1.6, 2]], I: [[1, 0, 1, 4]], K: [[0, 0, 0, 4], [2, 4, 0, 1.8], [0.6, 2.4, 2, 0]], M: [[0, 0, 0, 4], [0, 4, 1, 2], [1, 2, 2, 4], [2, 4, 2, 0]], N: [[0, 0, 0, 4], [0, 4, 2, 0], [2, 0, 2, 4]],
+  P: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 2], [2, 2, 0, 2]], R: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 2], [2, 2, 0, 2], [0.8, 2, 2, 0]], S: [[2, 4, 0, 4], [0, 4, 0, 2], [0, 2, 2, 2], [2, 2, 2, 0], [2, 0, 0, 0]], T: [[0, 4, 2, 4], [1, 4, 1, 0]], U: [[0, 4, 0, 0], [0, 0, 2, 0], [2, 0, 2, 4]], V: [[0, 4, 1, 0], [1, 0, 2, 4]], X: [[0, 0, 2, 4], [0, 4, 2, 0]], Y: [[0, 4, 1, 2], [2, 4, 1, 2], [1, 2, 1, 0]],
+  L: [[0, 4, 0, 0], [0, 0, 2, 0]], Z: [[0, 4, 2, 4], [2, 4, 0, 0], [0, 0, 2, 0]], O: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 0], [2, 0, 0, 0]], 1: [[1, 0, 1, 4], [1, 4, 0.3, 3.2]], 0: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 0], [2, 0, 0, 0]], 9: [[2, 0, 2, 4], [2, 4, 0, 4], [0, 4, 0, 2], [0, 2, 2, 2]], ' ': [] };
 // Local frame: x forward, y left, z up from the ground, origin at the centre. lod: 0 near, 1 far, 2 the simulated car.
 // The body is one surface: t runs around the plan (−1 middle of the tail, 0 middle of the left side, 1 middle of the nose;
 // beyond ±1 the right side), s from the lower edge (0) to the shoulder (1). The cabin is a second one. All details lie on them.
@@ -541,7 +606,7 @@ function addCar(w, x, y, yaw, rng) {
 // ================================================================ vegetation
 // Leaf cards on the surface of clumps [x, y, z, r]. The shader cuts leaves out of each card. The normals point
 // away from the middle of the crown, so that the cards are shaded like one rounded volume.
-function foliage(g, cl, col, rng, n, size) {
+function foliage(g, cl, col, rng, n, size, hull = cl) {
   let W = 0, lo = 1e9, hi = -1e9; const m = [0, 0, 0];
   for (const c of cl) { const v = c[3] ** 3; W += v; for (let i = 0; i < 3; i++) m[i] += v * c[i]; lo = Math.min(lo, c[2] - c[3]); hi = Math.max(hi, c[2] + c[3]); }
   for (let i = 0; i < 3; i++) m[i] /= W;
@@ -552,7 +617,7 @@ function foliage(g, cl, col, rng, n, size) {
     for (let i = 0; i < N; i++) {
       const u = 1 - 2 * (i + 0.5) / N, a = a0 + i * 2.39996 + 0.5 * rng.u(), e = Math.sqrt(1 - u * u), d = [e * Math.cos(a), e * Math.sin(a), u], p = add(c, mul(d, c[3] * (rng.u() < 0.30 ? 1.02 + 0.34 * rng.u() : 0.74 + 0.28 * rng.u())));
       // Skip cards buried in another clump.
-      if (cl.some((q) => q !== c && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.72 * q[3])) continue;
+      if (hull.some((q) => q !== c && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.72 * q[3])) continue;
       const w = unit(add(d, [1.3 * (rng.u() - 0.5), 1.3 * (rng.u() - 0.5), 1.3 * (rng.u() - 0.5)])), t = unit(cross(w, Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), b = cross(w, t), ro = rng.u() * 6.3, S = size * (0.8 + 0.5 * rng.u());
       const X = mul(add(mul(t, Math.cos(ro)), mul(b, Math.sin(ro))), S), Y = mul(add(mul(t, -Math.sin(ro)), mul(b, Math.cos(ro))), S);
       const ao = (0.42 + 0.62 * (p[2] - lo) / (hi - lo)) * (0.72 + 0.28 * Math.min(1, norm(sub(p, c)) / c[3])) * (0.78 + 0.44 * rng.u()), y = 0.09 * (rng.u() - 0.35), nn = unit(add(add(unit(sub(p, m)), mul(d, 0.7)), [0, 0, 0.25]));
@@ -592,15 +657,34 @@ function addTree(w, x, y, rng, conifers = 0) {
   }
   w.objs.push(hidden(mkCyl(x, y, tr0, z - 0.5, zc - 0.3 * r, bark)));
   for (const c of cl) w.objs.push(hidden(mkSph(...c, col)));
-  w.models.push((g) => {
+  const away = lod(w, x, y, 32), model = (g, simple) => {
     const q2 = makeRng(Math.floor(x * 31 + y * 17) >>> 0);
-    const far = lod(w, x, y, 32), dark = col.map((v) => v * 0.36);
-    g.k = KIND.bark; g.tube([x, y, z - 0.3], [x, y, z + 0.45], tr0 * 1.7, tr0 * 1.1, bark, far ? 6 : 10, false); g.tube([x, y, z + 0.45], [x, y, zc], tr0 * 1.1, tr0 * 0.6, bark, far ? 6 : 10, false);
-    for (const c of cl.slice(far ? 7 : 3, 10)) g.tube([x, y, z + h * 0.72], [c[0], c[1], c[2] - 0.1 * r], tr0 * 0.45, tr0 * 0.15, bark, 5, false);
-    // Dark cores close the view through the crown.
-    g.k = KIND.leaf; for (const c of cl) g.blob(c[0], c[1], c[2], 0.70 * c[3], dark, q2, 0.09, 6, 4);
-    foliage(g, cl, col, q2, far ? 150 : 900, far ? 0.29 * r : 0.115 * r + 0.10);
-  });
+    const far = simple || away, dark = col.map((v) => v * (simple ? 0.36 : 0.50)), N = far ? 6 : 11;
+    // A trunk that bends a little, with a flared foot, and limbs that leave it at different heights.
+    const bend = (t) => [x + 0.35 * tr0 * Math.sin(2.6 * t + a0), y + 0.35 * tr0 * Math.cos(2.1 * t + a0)], TR = far ? [-0.3, 0.45, zc - z] : [-0.3, 0.12, 0.45, h * 0.4, h * 0.75, h * 1.05, zc - z], R = (e) => tr0 * (e < 0 ? 1.9 : e < 0.2 ? 1.45 : e < 0.5 ? 1.08 : 1.02 - 0.5 * e / (zc - z));
+    g.k = KIND.bark; const ring = TR.map((e) => { const b = bend(e); return Array.from({ length: N + 1 }, (_, i) => { const a = i * 2 * Math.PI / N, k = R(e) * (far ? 1 : 1 + 0.10 * Math.sin(3 * (i % N) + 1.7 * a0)); return [b[0] + k * Math.cos(a), b[1] + k * Math.sin(a), z + e]; }); });
+    for (let j = 0; j + 1 < TR.length; j++) for (let i = 0; i < N; i++) { const nr = (k) => { const a = k * 2 * Math.PI / N; return [Math.cos(a), Math.sin(a), 0.1]; }; g.quad(ring[j][i], ring[j][i + 1], ring[j + 1][i + 1], ring[j + 1][i], bark, [i / N, TR[j], (i + 1) / N, TR[j + 1]], [nr(i), nr(i + 1), nr(i + 1), nr(i)]); }
+    if (!far) for (let i = 0; i < 5; i++) { const a = a0 + i * 1.26, c = Math.cos(a), e = Math.sin(a); g.tube([x + c * tr0 * 2.5, y + e * tr0 * 2.5, z - 0.06], [x + c * tr0 * 0.7, y + e * tr0 * 0.7, z + 0.38], tr0 * 0.16, tr0 * 0.36, bark, 6, false); }
+    for (const c of cl.slice(far ? 8 : 1)) {
+      const t = h * (0.70 + 0.34 * q2.u()), b = bend(t), A = [...b, z + t], C = [c[0], c[1], c[2]], M = [b[0] + 0.55 * (c[0] - b[0]), b[1] + 0.55 * (c[1] - b[1]), z + t + 0.36 * (c[2] - z - t)];
+      if (far) { g.tube(A, C, tr0 * 0.4, tr0 * 0.12, bark, 4, false); continue; }
+      g.tube(A, M, tr0 * 0.42, tr0 * 0.27, bark, 6, false); g.tube(M, C, tr0 * 0.27, tr0 * 0.10, bark, 5, false);
+    }
+    // Dark cores close the view through the middle of the crown only.
+    g.k = KIND.leaf; for (const c of cl) g.blob(c[0], c[1], c[2], (far ? 0.70 : 0.48) * c[3], dark, q2, 0.12, 6, 4);
+    if (far) { foliage(g, cl, col, q2, 170, 0.27 * r); return; }
+    // Each clump carries smaller tufts, mostly on its outside, so that the outline breaks up.
+    const tufts = [];
+    for (const c of cl) for (let k = 0; k < 9; k++) {
+      const e = 1 - 2 * (k + q2.u()) / 9, a = 2.39996 * k + 6.3 * q2.u(), f = Math.sqrt(Math.max(0, 1 - e * e)), d = [f * Math.cos(a), f * Math.sin(a), e], o = [c[0] + d[0] * c[3] - x, c[1] + d[1] * c[3] - y, c[2] + d[2] * c[3] - zc];
+      if (Math.hypot(...o) < Math.hypot(c[0] - x, c[1] - y, c[2] - zc) - 0.45 * c[3]) continue;
+      const s1 = c[3] * (0.62 + 0.42 * q2.u()), rt = c[3] * (0.28 + 0.24 * q2.u()); tufts.push([c[0] + d[0] * s1, c[1] + d[1] * s1, c[2] + d[2] * s1, rt]);
+    }
+    for (const c of cl) tufts.push([c[0], c[1], c[2], 0.74 * c[3]]);
+    foliage(g, tufts, col, q2, 1250, 0.066 * r + 0.10, cl.map((c) => [c[0], c[1], c[2], 0.80 * c[3]]));
+  };
+  if (!away) model.near = [x, y];
+  w.models.push(model);
 }
 function addBush(w, x, y, r, rng) {
   const z = w.T.h(x, y), col = LEAF[Math.floor(rng.u() * LEAF.length)], q = Math.floor(rng.u() * 1e6);

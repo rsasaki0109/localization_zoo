@@ -658,7 +658,7 @@ const ENVS = {
     },
   },
   park: {
-    text: 'Rolling hills (up to about 12°) with trees, rocks and a few huts. The car climbs, pitches and rolls, so the odometry has to estimate all six degrees of freedom; most of what the sensor sees is ground and trees.',
+    text: 'Rolling hills (up to about 12°) with trees, rocks and a few huts. The car climbs, pitches and rolls, so the odometry has to estimate all six degrees of freedom; most of what the sensor sees is ground and trees. The grass blades are only drawn: the sensors see smooth ground.',
     build(rng) {
       const B = [-150, -150, 150, 150];
       const T = new Terrain((x, y) => 4 * Math.sin(x / 38) * Math.cos(y / 47) + 2.5 * Math.sin((x + y) / 29) + 0.02 * x, B, 2);
@@ -690,8 +690,7 @@ const ENVS = {
         if (distToPath(x, y, wps) < 4.4 || objs.some((e) => Math.hypot(e.cx - x, e.cy - y) < e.br + 1)) continue;
         if (q < 0.55) addBush(w, x, y, 0.4 + 0.5 * rd.u(), rd); else if (q < 0.72) addBench(w, x, y, yaw + (side > 0 ? 0 : Math.PI)); else if (q < 0.85) addLamp(w, x, y, yaw - side * Math.PI / 2, 4.2);
       }
-      w.models.push((g) => { g.k = KIND.asphalt; for (let i = 0; i < path.length; i++) g.strip(T, path[i], path[(i + 1) % path.length], 1.9, 0.05, [0.62, 0.54, 0.42], 0.15, 1); });
-      addGrass(w, path, 1.9, makeRng(77));
+      w.lawn = { path: rounded(wps, 4), hw: 1.9, gravel: true, centre: 1.9, h: 0.09, tall: 0.24 };
       return Object.assign(w, { B, ground: [0.36, 0.50, 0.26], gk: KIND.grass, route: { walk: [2.6], walkers: 1 } });
     },
   },
@@ -707,7 +706,7 @@ const ENVS = {
         mkBox(150, 0, 7, 220, 14, 1.2, 0, COL.concrete),
         mkBox(150, -15, -0.5, 220, 16, 9, 0, COL.concrete), mkBox(150, 15, -0.5, 220, 16, 9, 0, COL.concrete),
       ].map((o) => Object.assign(o, { ghost: true }));
-      const w = { objs, models: [], T, wps }, plots = [];
+      const w = { objs, models: [], T, wps }, plots = [], road = rounded(wps, 7);
       const inTunnel = (x, y) => x > 30 && x < 270 && Math.abs(y) < 26;
       for (let k = 0; k < 70; k++) {
         const x = B[0] + rng.u() * (B[2] - B[0]), y = B[1] + rng.u() * (B[3] - B[1]);
@@ -728,15 +727,14 @@ const ENVS = {
       w.models.push((g) => { const q = makeRng(5); for (const x of [41.5, 258.5]) for (const o of [-1, 1]) for (let y = 8.5; y < 22; y += 1.7) { const r = 0.35 + 0.25 * q.u(), c = [[x, o * y, 8.55, r], [x + 0.5 * (q.u() - 0.5), o * (y + 0.5), 8.45, 0.8 * r]]; foliage(g, c, [0.34, 0.45, 0.22], q, 90, 0.16); }
         for (const o of [-1, 1]) for (let x = 46; x < 256; x += 3 + 5 * q.u()) { const r = 0.35 + 0.35 * q.u(), y = o * (20.5 + 1.6 * q.u()); foliage(g, [[x, y, 8.55, r], [x + 0.8 * r, y, 8.45, 0.75 * r]], [0.33, 0.45, 0.21], q, 60, 0.18); } });
       w.models.push((g) => {
+        g.k = KIND.asphalt; ribbon(g, road, -4.2, 4.2, 0.03, [0.33, 0.33, 0.35]); g.k = KIND.mark; for (const o of [-3.9, 3.9]) ribbon(g, road, o - 0.07, o + 0.07, 0.05, [0.9, 0.9, 0.87]);
         for (let i = 0; i < 4; i++) {
-          const a = wps[i], b = wps[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, at = (q, o) => [a[0] + ux * q - uy * o, a[1] + uy * q + ux * o];
-          g.k = KIND.asphalt; g.strip(T, a, b, 4.2, 0.03, [0.33, 0.33, 0.35], 4.2);
-          g.k = KIND.mark; for (let q = 6; q < L - 6; q += 7) g.strip(T, at(q, 0), at(q + 3, 0), 0.07, 0.05, [0.9, 0.9, 0.87]);
-          for (const o of [-3.9, 3.9]) g.strip(T, at(5, o), at(L - 5, o), 0.07, 0.05, [0.9, 0.9, 0.87]);
+          const a = wps[i], b = wps[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, at = (q) => [a[0] + ux * q, a[1] + uy * q];
+          for (let q = 9; q < L - 11; q += 7) g.strip(T, at(q), at(q + 3), 0.07, 0.05, [0.9, 0.9, 0.87]);
         }
         g.k = KIND.paving; g.strip(T, [40, 0], [260, 0], 6, 0.02, [0.60, 0.60, 0.58], 0);
       });
-      addGrass(w, densify(wps, 2), 4.2, makeRng(78), (x, y) => x > 39 && x < 261 && Math.abs(y) < 24);
+w.lawn = { path: road, hw: 4.2, bare: (x, y) => x > 39 && x < 261 && Math.abs(y) < 24, h: 0.10, tall: 0.20 };
       return Object.assign(w, { B, ground: [0.38, 0.49, 0.29], gk: KIND.grass, route: { lead: 1 } });
     },
   },
@@ -1428,9 +1426,12 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec3 vc; varying float fog; varying vec3 vp; varying vec3 vn; varying vec2 vk; varying vec2 vuv; varying vec3 vs;
-uniform vec3 bg; uniform float alpha; uniform vec3 eye; uniform vec3 L; uniform sampler2D sm; uniform float smN; uniform vec4 tgt; uniform sampler2D sc; uniform float scN; uniform mat4 cm; uniform mat4 ci; uniform float tunnel;
+uniform vec3 bg; uniform float alpha; uniform vec3 eye; uniform vec3 L; uniform sampler2D sm; uniform float smN; uniform vec4 tgt; uniform sampler2D sc; uniform float scN; uniform mat4 cm; uniform mat4 ci; uniform float tunnel; uniform sampler2D gm; uniform vec4 gb; uniform vec4 gp;
 float h2(vec2 p){ vec3 q = fract(vec3(p.xyx)*0.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
+vec3 turf(vec2 p){
+  float a = ns(p*0.045), b = ns(p*0.21+7.0), c = ns(p*0.9+3.0); vec3 g = mix(vec3(0.29, 0.37, 0.15), vec3(0.39, 0.45, 0.20), a);
+  g = mix(g, vec3(0.52, 0.47, 0.27), 0.60*smoothstep(0.52, 0.80, b*0.7+c*0.3)); g = mix(g, vec3(0.20, 0.32, 0.13), 0.55*smoothstep(0.52, 0.78, ns(p*0.33+21.0))); return g*(0.84+0.30*c); }
 vec3 skyc(vec3 d){ float h = max(d.z, 0.0); vec3 c = mix(vec3(0.76, 0.86, 0.95), vec3(0.20, 0.44, 0.80), pow(h, 0.60)); vec2 q = d.xy/(h+0.12)*1.3;
   float m = 0.55*ns(q)+0.28*ns(q*2.3+7.0)+0.17*ns(q*5.1+3.0); return mix(c, vec3(0.97, 0.97, 0.96), smoothstep(0.50, 0.74, m)*smoothstep(0.02, 0.22, h)*0.9); }
 // Light is added up in linear units and brought to the screen with a filmic curve (Narkowicz' fit to ACES).
@@ -1483,6 +1484,17 @@ vec3 inside(vec3 p, vec3 q, float blur){
   if (q.z > 0.0) c = vec3(0.12)+vec3(1.0, 0.90, 0.74)*9.0*a*(1.0-smoothstep(0.2-0.1*b, 0.25+b, abs(abs(h.y)-3.0)))/(1.0+3.0*b);
   vec3 wall = enamel(clamp(g.z, 0.0, 7.0))*(0.30+0.18*cos((g.x-45.5)*0.785)); float w = 0.01+4.0*blur;
   return mix(c, wall, smoothstep(-w, w, (tz-ty)/max(t, 0.1)))+vec3(0.9, 1.0, 1.1)*0.8*smoothstep(-w, w, (t-tx)/max(t, 0.1)); }
+// Meadow: tufts at three heights, shifted along the line of sight, so that the turf has depth without geometry.
+vec3 meadow(vec2 p, vec3 view, float dist){
+  vec3 g = turf(p); float px = max(fw(p).x, fw(p).y), f = 1.0-smoothstep(0.02, 0.16, px), t = 0.0; vec2 s = view.xy/max(view.z, 0.16);
+  for (int i = 0; i < 3; i++) { float h = float(i)*0.5; vec2 q = (p+s*h*0.07)*vec2(17.0, 17.0); float v = 0.6*ns(q)+0.4*ns(q*2.3+5.0); t = mix(t, 0.45+0.45*h+0.35*(v-0.5), smoothstep(0.40+0.10*h, 0.62+0.10*h, v)); }
+  float c = ns(p*2.6)*0.6+ns(p*5.7+3.0)*0.4; return g*mix(0.80+0.30*c*(1.0-smoothstep(0.15, 0.8, px)), 0.46+0.72*t+0.22*(c-0.5), f); }
+// Gravel: rounded stones of two sizes in sand.
+vec3 gravel(vec2 p){
+  float px = max(fw(p).x, fw(p).y); vec3 c = vec3(0.56, 0.50, 0.41)*(0.86+0.16*ns(p*0.8)+0.14*ns(p*4.0));
+  for (int i = 0; i < 2; i++) { float s = i == 0 ? 13.0 : 34.0, f = 1.0-smoothstep(0.15, 0.7, px*s); vec2 q = p*s+float(i)*9.0, b = floor(q); float r = h2(b), d = length((q-b-0.5-0.28*(vec2(h2(b+3.0), h2(b+7.0))-0.5))*vec2(1.0, 0.75+0.5*r));
+    float o = step(i == 0 ? 0.62 : 0.30, r); c = mix(c, mix(vec3(0.40, 0.37, 0.33), vec3(0.72, 0.68, 0.60), h2(b+11.0))*(1.12-0.9*d*d), f*o*(1.0-smoothstep(0.34, 0.44, d))); c *= 1.0-0.30*f*o*smoothstep(0.34, 0.42, d)*(1.0-smoothstep(0.44, 0.56, d)); }
+  return c; }
 bool in4(vec2 f, float x0, float x1, float y0, float y1){ return f.x > x0 && f.x < x1 && f.y > y0 && f.y < y1; }
 void main(){
   // Cutaway: open the view cone between the eye and the car.
@@ -1492,7 +1504,7 @@ void main(){
   }
   vec3 col = vc, n = normalize(vn), view = normalize(eye-vp); float k = vk.x, dist = length(eye-vp), fine = 1.0-smoothstep(40.0, 130.0, dist), spec = 0.0, lit = 0.0, mir = 0.0; vec3 em = vec3(0.0);
   bool tn = tunnel > 0.5 && vp.x > 40.02 && vp.x < 259.98 && abs(vp.y) < 6.05 && vp.z < 7.02;
-  if (tunnel > 0.5 && tgt.w > 1.5 && ((k > 17.5 && dot(n, view) < 0.0) || (vp.z > 6.8 && vp.z < 8.3 && abs(vp.y) < 7.02 && (n.z > -0.5 ? abs(n.x) < 0.5 || eye.z > 6.5 : dot(n, view) < 0.0)))) discard;  // from above, the tunnel has no roof
+  if (tunnel > 0.5 && tgt.w > 1.5 && ((k > 17.5 && k < 18.5 && dot(n, view) < 0.0) || (vp.z > 6.8 && vp.z < 8.3 && abs(vp.y) < 7.02 && (n.z > -0.5 ? abs(n.x) < 0.5 || eye.z > 6.5 : dot(n, view) < 0.0)))) discard;  // from above, the tunnel has no roof
   float dl = max(dot(n, L), 0.0), sh = dl > 0.0 ? shadow()*carSh(n) : 0.0, under = 1.0; vec3 q = reflect(-view, n); float fr = pow(1.0-max(dot(n, view), 0.0), 4.0);
   if (k > 0.5 && k < 1.5) {
     vec2 c = floor(vuv), f = fract(vuv), w = fw(vuv); float sd = floor(vk.y*127.0+0.5)/127.0, r = h2(c+floor(sd*917.0)); bool gr = vuv.y < 1.0, shop = sd > 0.7 && gr, door = !shop && gr && mod(c.x+floor(sd*127.0+0.5), 4.0) < 0.5;
@@ -1537,7 +1549,7 @@ void main(){
     if (far > h2(floor(gl_FragCoord.xy)) ? r2 > 0.80 : a < 0.5) discard;
     id = mix(id, 0.5, far); col *= (0.78+0.44*id)*(1.0-0.22*(1.0-far)*(1.0-smoothstep(0.0, 0.035, rib))); col.r *= 0.9+0.25*id;
     float ds = dot(n, L); sh = mix(0.22, 1.0, shadow()); dl = max(0.72*ds+0.28, 0.06); float bk = pow(max(dot(-view, L), 0.0), 2.0); col *= mix(vec3(0.98, 1.0, 0.98), vec3(1.25, 1.22, 0.80), 0.5*bk+0.3*id); // light passes through leaves
-  } else if (k > 17.5) {
+  } else if (k > 17.5 && k < 18.5) {
     float u = abs(n.x) > 0.5 ? vp.y : vp.x, d8 = fract((vp.x-41.5)/8.0);
     if (tn && abs(n.z) < 0.5) {                                                                                                       // lining: enamel panels with a guide stripe, concrete above
       vec2 g = vec2(u/1.6, vp.z/1.1), w = fw(g), f = fract(g); float pn = step(vp.z, 3.3), j = max(ln(f.x, 0.0, 0.008, w.x), ln(f.y, 0.0, 0.012, w.y)), dirt = smoothstep(1.3, 0.0, vp.z)*(0.35+0.65*ns(vec2(u*2.2, vp.z*1.5)));
@@ -1549,16 +1561,17 @@ void main(){
       vec2 w8 = fw(vec2(u/8.0)); c2 *= 1.0-0.55*ln(fract((u-41.5)/8.0), 0.0, 0.004, w8.x); c2 *= 1.0-0.30*ln(fract((vp.z-3.3)/1.85), 0.0, 0.010, fw(vp.zz/1.85).x);
       col = mix(c2, c1, pn); mir = pn*(0.09+0.36*fr); }
     else if (tn) { col = vec3(0.47, 0.46, 0.44)*(0.80+0.18*ns(vp.xy*vec2(0.4, 0.9))+0.12*ns(vp.xy*5.0))*(1.0-0.5*ln(d8, 0.0, 0.006, fw(vec2(vp.x/8.0)).x)); }
-    else if (n.z > 0.5) { if (abs(vp.y) > 7.0) { float b1 = ns(vp.xy*vec2(31.0, 11.0)); col = vec3(0.38, 0.49, 0.27)*(0.62+0.30*ns(vp.xy*0.12)+0.20*ns(vp.xy*0.7)+0.35*fine*(b1-0.3)); col.r += 0.06*ns(vp.xy*0.35+9.0); } }
+    else if (n.z > 0.5) { if (abs(vp.y) > 7.0) { col = meadow(vp.xy, view, dist); } }
     else {                                                                                                                            // retaining walls: courses of stone
       vec2 b = vec2(u/1.1, vp.z/0.46); b.x += 0.5*mod(floor(b.y), 2.0)+0.35*h2(vec2(floor(b.y), 2.0)); vec2 w = fw(vec2(u/1.1, vp.z/0.46)), f = fract(b); float r = h2(floor(b)), far = clamp(max(w.x, w.y)*1.5, 0.0, 1.0);
       vec3 st = mix(vec3(0.50, 0.46, 0.40), vec3(0.62, 0.58, 0.51), r)*(0.78+0.20*ns(vec2(u, vp.z)*6.0)+0.14*ns(vec2(u, vp.z)*23.0)); float mo = max(ln(f.x, 0.0, 0.018, w.x), ln(f.y, 0.0, 0.040, w.y));
       st *= 0.88+0.24*(smoothstep(0.0, 0.25, f.y)-smoothstep(0.75, 1.0, f.y))*(1.0-far); col = mix(st, vec3(0.40, 0.38, 0.34), mo); col *= 1.0-0.35*smoothstep(0.5, 0.85, ns(vec2(u*1.1, vp.z*0.18)))*smoothstep(1.5, 8.5, vp.z); col = mix(col, vec3(0.25, 0.32, 0.16), 0.55*smoothstep(1.0, 0.0, vp.z)*ns(vec2(u*1.5, 3.0))); }
-  } else if (k > 16.5) {                                                                                                               // blades of grass
-    if (dist > 45.0) discard; float x = vuv.x*9.0+vk.y*40.0, c = floor(x), hh = 0.45+0.55*h2(vec2(c, vk.y*90.0)), e = abs(fract(x)-0.5+0.35*(h2(vec2(c, 4.0))-0.5)*vuv.y); if (vuv.y > hh || e > 0.36*(1.0-vuv.y/hh)+0.03) discard;
-    col *= 0.88+0.50*vuv.y; dl = max(L.z, 0.0); sh = shadow()*carSh(vec3(0.0, 0.0, 1.0));
-  } else if (k > 15.5) { float w = 0.55*ns(vp.xy*9.0)+0.45*ns(vp.xy*31.0); col = mix(col*(0.90+0.12*ns(vp.xy*3.0)), vec3(0.27), fine*0.55*smoothstep(0.62, 0.80, w)); }
-  else if (k > 14.5) { float b = 0.6*ns(vec2(vuv.x*34.0, vuv.y*5.0))+0.4*ns(vec2(vuv.x*80.0, vuv.y*11.0)); col *= mix(0.9, 0.66+0.48*b, fine); }
+  } else if (k > 16.5 && k < 17.5) {                                                                                                               // blades of grass
+    if (vk.y > 1.5) { float r = length(vuv); if (r > 1.0) discard; col = vk.y > 2.5 ? mix(vec3(0.90, 0.62, 0.05), vec3(0.98, 0.82, 0.12), r) : r < 0.38 ? vec3(0.93, 0.70, 0.12) : vec3(0.93, 0.93, 0.90); }
+    else col *= mix(0.50, 1.22, vuv.y);
+    dl = max(L.z, 0.0)*(vk.y > 1.5 ? 1.0 : 0.85+0.45*vuv.y*max(dot(-view, L), 0.0)); sh = shadow()*carSh(vec3(0.0, 0.0, 1.0)); n = vec3(0.0, 0.0, 1.0);
+  } else if (k > 15.5 && k < 16.5) { float w = 0.55*ns(vp.xy*9.0)+0.45*ns(vp.xy*31.0); col = mix(col*(0.90+0.12*ns(vp.xy*3.0)), vec3(0.27), fine*0.55*smoothstep(0.62, 0.80, w)); }
+  else if (k > 14.5 && k < 15.5) { float b = 0.6*ns(vec2(vuv.x*34.0, vuv.y*5.0))+0.4*ns(vec2(vuv.x*80.0, vuv.y*11.0)); col *= mix(0.9, 0.66+0.48*b, fine); }
   else if (k > 2.5 && k < 3.5) {
     float m = ns(vuv*4.5+vk.y*50.0), e = abs(dot(n, view));
     if (dist < 90.0 && m < 0.62*(1.0-smoothstep(0.0, 0.5, e))) discard;
@@ -1566,10 +1579,20 @@ void main(){
   } else if (k > 3.5 && k < 4.5) { float r = fract(vuv.y*2.8), c = floor(vuv.y*2.8); col *= mix(1.0, (0.74+0.34*smoothstep(0.0, 0.35, r))*(0.92+0.16*h2(vec2(floor(vuv.x*3.6+0.5*mod(c, 2.0)), c)))*(0.90+0.10*smoothstep(0.0, 0.15, fract(vuv.x*3.6+0.5*mod(c, 2.0)))), fine); }
   else if ((k > 4.5 && k < 5.5) || (k > 11.5 && k < 12.5)) { if (k > 11.5) q = normalize(q+0.10*vec3(ns(vp.xy*5.0)-0.5, ns(vp.yx*5.0+9.0)-0.5, 0.0)); mir = 0.07+0.75*fr; em = k > 11.5 ? skyl(vec3(q.xy, abs(q.z))) : envl(q, 0.01); spec = k > 11.5 ? 0.0 : pow(max(dot(q, L), 0.0), 600.0)*12.0*sh; }
   else if (k > 10.5 && k < 11.5) { mir = 0.05+0.70*fr; em = envl(q, 0.015); float a = max(dot(q, L), 0.0); spec = (pow(a, 700.0)*14.0+pow(a, 40.0)*0.35)*sh; }
-  else if (k > 12.5) { float a = (1.0-smoothstep(0.45, 1.0, abs(vuv.x)))*(1.0-smoothstep(0.45, 1.0, abs(vuv.y))); gl_FragColor = vec4(vc, 0.72*a*(1.0-fog)); return; }
+  else if (k > 12.5 && k < 14.5) { float a = (1.0-smoothstep(0.45, 1.0, abs(vuv.x)))*(1.0-smoothstep(0.45, 1.0, abs(vuv.y))); gl_FragColor = vec4(vc, 0.72*a*(1.0-fog)); return; }
   else if (k > 5.5 && k < 6.5) { if (n.z < -0.9 && dot(n, view) < 0.0) discard; lit = 1.0; }                                           // ceiling lights are gone when seen from above
   else if (k > 6.5 && k < 7.5) { vec2 g = fract(vp.xy*vec2(1.6, 1.6)); float j = step(0.05, g.x)*step(0.05, g.y); col *= mix(1.0, (0.80+0.20*j)*(0.93+0.13*h2(floor(vp.xy*1.6))), fine); }
-  else if (k > 7.5 && k < 8.5) { float f1 = 1.0-smoothstep(8.0, 45.0, dist), b = ns(vp.xy*vec2(31.0, 11.0))*0.5+ns(vp.yx*vec2(27.0, 9.0)+5.0)*0.5; col *= 0.66+0.30*ns(vp.xy*0.12)+0.18*ns(vp.xy*0.7+4.0)+0.22*fine*(ns(vp.xy*3.1)-0.4)+0.50*f1*(b-0.5); col.r += 0.07*ns(vp.xy*0.07)+0.05*smoothstep(0.55, 0.8, ns(vp.xy*0.35+9.0)); }
+  else if (k > 7.5 && k < 8.5) {                                                                                                       // open ground: gm holds lawn, distance to the edge of the path, bare soil
+    vec4 m = texture2D(gm, (vp.xy-gb.xy)*gb.zw); vec2 p = vp.xy; float sd = (m.g-0.5)*8.0, e = 0.55*ns(p*1.3)+0.30*ns(p*4.1)+0.15*ns(p*13.0)-0.5, sf = 0.06+fw(p).x;
+    vec3 g = meadow(p, view, dist), earth = vec3(0.40, 0.32, 0.23)*(0.72+0.30*ns(p*3.0)+0.26*fine*ns(p*21.0));
+    g = mix(g, earth, clamp(max(1.25*m.b*smoothstep(0.20, 0.62, m.b+e), 0.75*smoothstep(0.75, 0.0, sd+1.3*e)), 0.0, 1.0));
+    float gr = smoothstep(sf, -sf, sd+0.55*e-(gp.w > 0.5 ? 0.0 : 0.40)); vec3 r = gravel(p);
+    if (gp.z > 0.0) { float c = smoothstep(0.55, 0.10, sd+gp.z+0.9*e+0.15); r *= 1.0-0.16*(1.0-smoothstep(0.10, 0.42, abs(sd+gp.z-0.95+0.4*e))); r = mix(r, mix(earth, g, 0.55), 0.75*c); }
+    r *= 1.0-0.22*smoothstep(-0.7, 0.0, sd); col = mix(g, r, gr); }
+  else if (k > 18.5) {                                                                                                                 // rock: speckle, cracks, lichen, moss on top
+    vec3 u = vp*1.0; float a = 0.5*ns(u.xy*2.1+u.z*1.7)+0.3*ns(u.yz*5.3+u.x*2.0)+0.2*ns(u.xz*13.0+u.y*3.0), sp = ns(u.xy*47.0+u.z*31.0); col *= 0.62+0.62*a+0.22*fine*(sp-0.5);
+    col *= 1.0-0.45*fine*(1.0-smoothstep(0.0, 0.035, abs(ns(u.xy*1.7+u.z*2.3+4.0)-0.5))); col = mix(col, vec3(0.66, 0.65, 0.52), 0.6*smoothstep(0.66, 0.78, ns(u.yz*4.0+u.x*3.0+9.0)));
+    col = mix(col, vec3(0.27, 0.34, 0.14)*(0.7+0.6*sp), smoothstep(0.55, 0.80, n.z*0.55+0.55*ns(u.xy*2.7+2.0))); }
   else if (k > 8.5) col *= 0.93+0.12*ns(vp.xy*1.7+vp.z*2.1);
   if (scN > 0.5) { vec3 c = (ci*vec4(vp, 1.0)).xyz; if (c.z < -0.9) { vec2 d = max(abs(c.xy-vec2(-0.4, 0.0))-vec2(1.95, 0.62), 0.0); under = 1.0-0.72*exp(-dot(d, d)*9.0)*max(n.z, 0.0)*(1.0-step(0.1, abs(c.z+${SENSOR_H.toFixed(3)}))); } }
   vec3 amb = under*mix(vec3(0.24, 0.21, 0.18), vec3(0.42, 0.53, 0.72), n.z*0.5+0.5);
@@ -1582,6 +1605,27 @@ void main(){
   vec3 o = lin(col)*mix(amb+vec3(2.75, 2.40, 1.95)*dl*sh, vec3(2.4), lit); o = mix(o, em*mix(0.55, 1.0, max(sh, 0.4)), mir)+spec*vec3(1.0, 0.94, 0.84);
   col = film(mix(o, tn ? vec3(0.50, 0.48, 0.44) : lin(bg)*1.8, tn ? 0.45*fog : fog));
   gl_FragColor = vec4(col, alpha); }`;
+// Blades of grass and flowers around the viewer. One patch of blades repeats every gs metres and is shifted to stay in front of the eye; each blade
+// takes its height from the lawn map gm and stands on the terrain ht (16-bit heights), so all of the open ground is covered.
+const VS_GRASS = `attribute vec4 a; attribute vec3 b; uniform mat4 mvp; uniform mat4 lm; uniform vec3 eye; uniform float fog0; uniform float fogR; uniform vec4 gb; uniform vec4 gp; uniform sampler2D gm; uniform sampler2D ht; uniform vec4 ha; uniform vec4 hb; uniform vec2 gc; uniform float gs; uniform float time;
+varying vec3 vc; varying float fog; varying vec3 vp; varying vec3 vn; varying vec2 vk; varying vec2 vuv; varying vec3 vs;
+${/float h2[\s\S]*?\n(?=vec3 skyc)/.exec(FS_MESH)[0]}
+float hg(vec2 i){ vec4 t = texture2D(ht, (i+0.5)/ha.xy); return ha.z+ha.w*(t.r*65280.0+t.g*255.0)/65535.0; }
+void main(){
+  vec2 w = gc+(fract(a.xy-gc/gs+0.5)-0.5)*gs; vec2 mq = (w-gb.xy)*gb.zw; vec4 m = texture2D(gm, mq)*step(0.0, min(min(mq.x, mq.y), 1.0-max(mq.x, mq.y))); float sd = (m.g-0.5)*8.0, r = a.z, q = a.w, e = ns(w*1.3)-0.5;
+  float H = m.r*(1.0-smoothstep(0.36, 0.5, length(w-gc)/gs))*smoothstep(-0.12, 0.55, sd+0.7*e-(gp.w > 0.5 ? 0.0 : 0.30))*(1.0-smoothstep(0.35, 0.8, m.b+0.6*e));
+  if (gp.z > 0.0) H = max(H, 0.5*m.r*smoothstep(0.35, 0.0, sd+gp.z+0.9*e+0.2)); float tall = smoothstep(0.45, 0.85, ns(w*0.17+40.0)*0.6+ns(w*0.8)*0.4);
+  H *= (gp.x+gp.y*tall)*(0.55+0.75*r)*mix(0.55, 1.0, smoothstep(0.3, 1.8, sd));
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vc = vec3(0.0); fog = 0.0; vp = vec3(0.0); vn = vec3(0.0, 0.0, 1.0); vk = vec2(17.0, r); vuv = b.xy; vs = vec3(0.0); if (H < 0.012) return;
+  vec2 g = (w-hb.xy)*hb.z, i = floor(g), f = g-i; float z00 = hg(i), z11 = hg(i+1.0), z = f.x > f.y ? z00+f.x*(hg(i+vec2(1, 0))-z00)+f.y*(z11-hg(i+vec2(1, 0))) : z00+f.y*(hg(i+vec2(0, 1))-z00)+f.x*(z11-hg(i+vec2(0, 1)));
+  vec3 o = vec3(w, z), v = o-eye; float d = length(v), an = (r-0.5)*2.4; vec2 s = normalize(vec2(-v.y, v.x)+1e-4); s = mat2(cos(an), sin(an), -sin(an), cos(an))*s; float lt = 6.283*fract(q*7.0); vec2 l = vec2(cos(lt), sin(lt));
+  float sway = 0.10*sin(time*1.7+w.x*0.6+w.y*0.4)+0.05*sin(time*3.9+q*20.0), y = b.y, wd = max(0.0042+0.003*q, d*0.00085);
+  if (b.z > 0.5) {
+    float kind = step(0.55, ns(w*0.09+3.0)); if (ns(w*0.22+60.0)*0.7+q*0.3 < 0.60 || sd < 0.3 || d > 45.0) return;
+    vec3 rt = normalize(vec3(-v.y, v.x, 0.0)), up = normalize(cross(rt, v)); if (up.z < 0.0) up = -up; float R = max(0.013+0.008*r, d*0.0011)*(gp.y > 0.06 ? 1.0 : 0.8);
+    o += vec3(l*0.02, max(H*0.9, 0.05)+0.02)+(rt*b.x+normalize(up+vec3(0.0, 0.0, 0.4))*(b.y*0.8))*R; vk.y = 2.0+kind;
+  } else { o += vec3(s*b.x*wd*(1.0-0.55*y)*step(y, 0.99)+l*H*(0.15+0.55*q)*y*y+vec2(0.8, 0.6)*sway*H*y*y, H*y*(1.0-0.25*q*y)-0.01); vc = turf(w)*(0.86+0.30*fract(r*13.0)); vc = mix(vc, vec3(0.62, 0.56, 0.33), 0.75*step(0.90, fract(q*31.0))); }
+  gl_Position = mvp*vec4(o, 1.0); vp = o; fog = clamp((d-fog0)/fogR, 0.0, 0.8); vs = (lm*vec4(w, z+0.12, 1.0)).xyz*0.5+0.5; }`;
 const VS_SM = `attribute vec3 p; attribute vec4 n; attribute vec4 c; attribute vec2 uv; uniform mat4 mvp; varying vec2 vuv; varying vec2 vk;
 void main(){ gl_Position = mvp*vec4(p,1.0); vuv = uv; vk = vec2(c.a*255.0, n.w); }`;
 const FS_SM = `#ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -1653,7 +1697,7 @@ function makeRenderer(cv) {
     for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES); i++) { const n = gl.getActiveAttrib(p, i).name; a[n] = gl.getAttribLocation(p, n); }
     return { p, u, a };
   };
-  const mesh = prog(VS_MESH, FS_MESH), pt = prog(VS_PT, FS_PT), smp = prog(VS_SM, FS_SM), sky = prog(VS_SKY, FS_SKY);
+  const mesh = prog(VS_MESH, FS_MESH), pt = prog(VS_PT, FS_PT), smp = prog(VS_SM, FS_SM), sky = prog(VS_SKY, FS_SKY), grass = gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) > 1 ? prog(VS_GRASS, FS_MESH) : null;
   const buf = () => gl.createBuffer(), I4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   const st = { mesh: { b: buf(), i: buf(), count: 0 }, ghost: { b: buf(), i: buf(), count: 0 }, shade: { b: buf(), i: buf(), count: 0 }, car: { b: buf(), i: buf(), count: 0 }, quad: buf(), dyn: { p: buf(), c: buf() }, smN: 0, lm: I4, pool: new Map(), actors: [], carN: 0, tiles: [], cars: [], drawn: 0, cm: I4, ci: I4 };
   gl.bindBuffer(gl.ARRAY_BUFFER, st.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), gl.STATIC_DRAW);
@@ -1662,6 +1706,45 @@ function makeRenderer(cv) {
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
     if (data) gl.bufferData(gl.ARRAY_BUFFER, data, usage);
     gl.enableVertexAttribArray(prg.a[name]); gl.vertexAttribPointer(prg.a[name], 3, gl.FLOAT, false, 0, 0);
+  };
+  // One patch of grass: blades of three triangles, then flower heads, at random places of the unit square.
+  const BLADES = matchMedia('(pointer: coarse)').matches ? 9000 : 26000, FLOWERS = Math.round(BLADES / 12), lawn = { b: buf(), i: buf(), n: 0, on: false, gm: gl.createTexture(), ht: gl.createTexture() };
+  {
+    const q = makeRng(99), v = [], ix = [];
+    for (let k = 0; k < BLADES + FLOWERS; k++) {
+      const a = [q.u(), q.u(), q.u(), q.u()], o = v.length / 7;
+      if (k < BLADES) { for (const [x, y] of [[-1, 0], [1, 0], [-1, 0.55], [1, 0.55], [0, 1]]) v.push(...a, x, y, 0); ix.push(o, o + 1, o + 3, o, o + 3, o + 2, o + 2, o + 3, o + 4); }
+      else { for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) v.push(...a, x, y, 1); ix.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, lawn.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, lawn.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(ix), gl.STATIC_DRAW); lawn.n = ix.length;
+  }
+  const texture = (t, unit, w, h, data, filter) => {
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.activeTexture(gl.TEXTURE0);
+  };
+  // Maps for the open ground. gm, every half metre: lawn, signed distance to the edge of the path, bare soil under trees. ht: terrain heights.
+  const setLawn = (world, cell) => {
+    const { T, B } = world, W = B[2] - B[0], H = B[3] - B[1], res = Math.max(0.5, Math.max(W, H) / 1024), nx = Math.ceil(W / res), ny = Math.ceil(H / res), n = nx * ny, sd = new Float32Array(n).fill(4), soil = new Float32Array(n), px = new Uint8Array(n * 4), h = new Uint8Array(T.nx * T.ny * 4);
+    const near = (x, y, r, f) => { for (let j = Math.max(0, Math.floor((y - r - B[1]) / res)); j < Math.min(ny, (y + r - B[1]) / res); j++) for (let i = Math.max(0, Math.floor((x - r - B[0]) / res)); i < Math.min(nx, (x + r - B[0]) / res); i++) f(j * nx + i, B[0] + (i + 0.5) * res, B[1] + (j + 0.5) * res); };
+    const G = world.lawn || {}, P = G.path || []; lawn.on = false;
+    P.forEach((a, k) => { const b = P[(k + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); near((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, L / 2 + G.hw + 4, (i, x, y) => { const t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / (L * L))); sd[i] = Math.min(sd[i], Math.hypot(x - a[0] - t * (b[0] - a[0]), y - a[1] - t * (b[1] - a[1])) - G.hw); }); });
+    for (const [x, y, r] of world.trees || []) near(x, y, 3 * r, (i, u, v) => { soil[i] = Math.max(soil[i], Math.exp(-((u - x) ** 2 + (v - y) ** 2) / (r * r))); });
+    for (let j = 0, i = 0; j < ny; j++) for (let k = 0; k < nx; k++, i++) {
+      const x = B[0] + (k + 0.5) * res, y = B[1] + (j + 0.5) * res, g = cell(x, y) === KIND.grass && !(G.bare && G.bare(x, y)); if (g) { lawn.on = true; if (G.sd) sd[i] = Math.min(4, G.sd(x, y)); }
+      px[i * 4] = g ? 255 : 0; px[i * 4 + 1] = Math.round(255 * (0.5 + Math.max(-4, Math.min(4, sd[i])) / 8)); px[i * 4 + 2] = Math.round(255 * soil[i]); px[i * 4 + 3] = 255;
+    }
+    const span = Math.max(1e-3, T.hmax - T.hmin); T.d.forEach((z, i) => { const v = Math.round((z - T.hmin) / span * 65535); h[i * 4] = v >> 8; h[i * 4 + 1] = v & 255; h[i * 4 + 3] = 255; });
+    texture(lawn.gm, 2, nx, ny, px, gl.LINEAR); texture(lawn.ht, 3, T.nx, T.ny, h, gl.NEAREST);
+    lawn.gb = [B[0], B[1], 1 / (nx * res), 1 / (ny * res)]; lawn.gp = [G.h || 0.07, G.tall || 0, G.centre || 0, G.gravel ? 1 : 0]; lawn.ha = [T.nx, T.ny, T.hmin, span]; lawn.hb = [T.x0, T.y0, 1 / T.res, 0];
+  };
+  const drawGrass = (mvp, eye, F, high) => {
+    if (!grass || !lawn.on || high) return;
+    gl.useProgram(grass.p); setMesh(grass, mvp, eye, ...st.fogs, null); const u = grass.u, l = Math.hypot(F[0], F[1]) || 1;
+    gl.uniform1i(u.ht, 3); gl.uniform4fv(u.ha, lawn.ha); gl.uniform4fv(u.hb, lawn.hb); gl.uniform1f(u.time, performance.now() / 1000);
+    gl.bindBuffer(gl.ARRAY_BUFFER, lawn.b); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, lawn.i);
+    for (const [n, k, off] of [['a', 4, 0], ['b', 3, 16]]) { gl.enableVertexAttribArray(grass.a[n]); gl.vertexAttribPointer(grass.a[n], k, gl.FLOAT, false, 28, off); }
+    for (const s of [18, 44, 110]) { gl.uniform1f(u.gs, s); gl.uniform2f(u.gc, eye[0] + F[0] / l * s * 0.40, eye[1] + F[1] / l * s * 0.40); gl.drawElements(gl.TRIANGLES, lawn.n, gl.UNSIGNED_INT, 0); st.drawn += lawn.n / 3; }
+    gl.disableVertexAttribArray(grass.a.a); gl.disableVertexAttribArray(grass.a.b); gl.useProgram(mesh.p);
   };
   // The static scene is cut into square tiles, so that only those in view are drawn. Its triangles come in three classes:
   // 0 always drawn, 1 detailed and 2 simple versions of the same models, chosen by the distance of the tile.
@@ -1705,12 +1788,15 @@ function makeRenderer(cv) {
     for (const [from, n] of ranges) { gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4); st.drawn += n / 3; }
     for (const n of ['n', 'c', 'uv']) gl.disableVertexAttribArray(prg.a[n]);
   };
+  const setMesh = ({ u }, mvp, eye, bg, fog0, fogR, tgt) => {
+    gl.uniformMatrix4fv(u.mvp, false, mvp); gl.uniformMatrix4fv(u.lm, false, st.lm); if (u.model) gl.uniformMatrix4fv(u.model, false, I4);
+    gl.uniform3fv(u.eye, eye); gl.uniform3fv(u.L, SUN); gl.uniform3fv(u.bg, bg); gl.uniform1f(u.alpha, 1);
+    gl.uniform1f(u.tunnel, st.shell ? 1 : 0); gl.uniform1f(u.fog0, fog0); gl.uniform1f(u.fogR, fogR); gl.uniform4fv(u.tgt, tgt ? [...tgt, 1] : [0, 0, 0, 0]);
+    gl.uniform1f(u.smN, st.smN); gl.uniform1i(u.sm, 0); gl.uniform1f(u.scN, st.carN); gl.uniform1i(u.sc, 1); gl.uniformMatrix4fv(u.cm, false, st.cm); gl.uniformMatrix4fv(u.ci, false, st.ci);
+    gl.uniform1i(u.gm, 2); gl.uniform4fv(u.gb, lawn.gb); gl.uniform4fv(u.gp, lawn.gp);
+  };
   const drawMesh = (mvp, eye, bg, fog0, fogR, tgt, inCar) => {
-    gl.useProgram(mesh.p);
-    gl.uniformMatrix4fv(mesh.u.mvp, false, mvp); gl.uniformMatrix4fv(mesh.u.model, false, I4); gl.uniformMatrix4fv(mesh.u.lm, false, st.lm);
-    gl.uniform3fv(mesh.u.eye, eye); gl.uniform3fv(mesh.u.L, SUN); gl.uniform3fv(mesh.u.bg, bg); gl.uniform1f(mesh.u.alpha, 1);
-    gl.uniform1f(mesh.u.tunnel, st.shell ? 1 : 0); gl.uniform1f(mesh.u.fog0, fog0); gl.uniform1f(mesh.u.fogR, fogR); gl.uniform4fv(mesh.u.tgt, tgt ? [...tgt, 1] : [0, 0, 0, 0]);
-    gl.uniform1f(mesh.u.smN, st.smN); gl.uniform1i(mesh.u.sm, 0); gl.uniform1f(mesh.u.scN, st.carN); gl.uniform1i(mesh.u.sc, 1); gl.uniformMatrix4fv(mesh.u.cm, false, st.cm); gl.uniformMatrix4fv(mesh.u.ci, false, st.ci);
+    gl.useProgram(mesh.p); setMesh(mesh, mvp, eye, bg, fog0, fogR, tgt); st.fogs = [bg, fog0, fogR];
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, st.ctex || null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex || null);
     // The offset keeps points and lines on a surface visible; the camera view has none.
     if (!inCar) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); }
@@ -1825,7 +1911,7 @@ function makeRenderer(cv) {
       drawSky(fwd, mul(cross(fwd, up), CAM.W / 2 / CAM.f), mul(up, CAM.H / 2 / CAM.f));
       drawMesh(mvp, pose.t, bg, 60, 300, null, true);
       drawActors();
-      drawBuf(st.ghost);
+      drawBuf(st.ghost); drawGrass(mvp, pose.t, fwd, false);
       ctx.drawImage(cv, 0, cv.height - h, w, h, 0, 0, W, H);
     },
     setStatic(world) {
@@ -1836,6 +1922,7 @@ function makeRenderer(cv) {
         const [col, k] = (world.groundAt && world.groundAt(x + st2 / 2, y + st2 / 2)) || [world.ground, world.gk || 0];
         solid.k = k; solid.quad(...v, col, null, v.map((p) => gn(p[0], p[1])));
       }
+      setLawn(world, (x, y) => { const q = world.groundAt && world.groundAt(B[0] + (Math.floor((x - B[0]) / st2) + 0.5) * st2, B[1] + (Math.floor((y - B[1]) / st2) + 0.5) * st2); return q ? q[1] : world.gk || 0; });
       const cls = [], mark = (c, o) => { if (!c && cls.length && cls[cls.length - 1][1] === c) cls[cls.length - 1][0] = solid.ni; else cls.push([solid.ni, c, o]); };
       mark(0);
       for (const f of world.models) if (f.near) { f(solid, 0); mark(1, f.near); f(solid, 1); mark(2, f.near); } else { f(solid, 1); mark(0); }
@@ -1874,7 +1961,7 @@ function makeRenderer(cv) {
       drawBuf(st.car);
       gl.uniform4fv(mesh.u.tgt, cutaway ? [...t, 2] : [0, 0, 0, 2]); gl.uniformMatrix4fv(mesh.u.model, false, I4);
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); drawBuf(st.ghost); gl.disable(gl.POLYGON_OFFSET_FILL); // the tunnel, without its roof when seen from above
-      gl.uniformMatrix4fv(mesh.u.model, false, I4); gl.uniform4fv(mesh.u.tgt, cutaway ? [...t, 1] : [0, 0, 0, 0]);
+      gl.uniformMatrix4fv(mesh.u.model, false, I4); drawGrass(mvp, eye, vf, eye[2] - t[2] > 45);
       // dynamic points and lines
       gl.useProgram(pt.p);
       gl.uniformMatrix4fv(pt.u.mvp, false, mvp);

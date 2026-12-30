@@ -6,7 +6,7 @@
 
 // ================================================================ mesh builder
 // Vertex: position (3 float), normal (3 int8) + seed (int8), colour (3 uint8) + kind (uint8), uv (2 float) = 28 bytes.
-const KIND = { plain: 0, facade: 1, asphalt: 2, leaf: 3, tiles: 4, glass: 5, light: 6, paving: 7, grass: 8, plaster: 9, curtain: 10, paint: 11, water: 12, blob: 13, leaves: 14, bark: 15, mark: 16, blade: 17, tunnel: 18 };
+const KIND = { plain: 0, facade: 1, asphalt: 2, leaf: 3, tiles: 4, glass: 5, light: 6, paving: 7, grass: 8, plaster: 9, curtain: 10, paint: 11, water: 12, blob: 13, leaves: 14, bark: 15, mark: 16, blade: 17, tunnel: 18, rock: 19 };
 class Geo {
   constructor(cap = 1 << 15) { this.n = 0; this.ni = 0; this.ix = new Uint32Array(cap); this.k = 0; this.seed = 0; this.M = null; this.grow(cap); }
   grow(cap) {
@@ -629,6 +629,7 @@ function foliage(g, cl, col, rng, n, size, hull = cl) {
 const LEAF = [[0.30, 0.43, 0.20], [0.35, 0.47, 0.22], [0.27, 0.41, 0.22], [0.42, 0.49, 0.24]];
 // The first three draws fix trunk height, crown radius and trunk radius.
 function addTree(w, x, y, rng, conifers = 0) {
+  (w.trees ||= []).push([x, y, 0.8]);
   const z = w.T.h(x, y), h = 2.5 + rng.u() * 2, r = 1.6 + rng.u() * 1.6, tr0 = 0.2 + rng.u() * 0.15;
   const q = makeRng(Math.floor(Math.abs(x * 7919 + y * 104729) * 10)), bark = [0.36, 0.29, 0.22];
   if (q.u() < conifers) {
@@ -691,26 +692,36 @@ function addBush(w, x, y, r, rng) {
   w.objs.push(hidden(mkSph(x, y, z + 0.4 * r, r, col)));
   w.models.push((g) => { const r2 = makeRng(q), c = [x, y, z + 0.4 * r, r]; g.k = KIND.leaf; g.blob(c[0], c[1], c[2], 0.8 * r, col.map((v) => v * 0.45), r2, 0.1, 7, 5); foliage(g, [c], col, r2, lod(w, x, y, 32) ? 30 : 110, 0.22 * r + 0.08); });
 }
-// Tufts of grass on both sides of a path: cards from which the shader cuts blades. Only drawn; the sensors do not see them.
-function addGrass(w, path, hw, rng, skip = () => false) {
-  w.models.push((g) => {
-    g.k = KIND.blade;
-    for (let i = 0; i < path.length; i++) {
-      const a = path[i], b = path[(i + 1) % path.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(L * 26);
-      for (let k = 0; k < n; k++) {
-        const t = rng.u(), o = (rng.u() < 0.5 ? -1 : 1) * (hw - 0.12 + 11 * rng.u() ** 3), x = a[0] + (b[0] - a[0]) * t - (b[1] - a[1]) / L * o, y = a[1] + (b[1] - a[1]) * t + (b[0] - a[0]) / L * o, z = w.T.h(x, y) + 0.02;
-        if (distToPath(x, y, path) < hw - 0.15 || skip(x, y)) continue;
-        const h = (0.09 + 0.17 * rng.u() ** 2) * (Math.abs(o) < hw + 0.5 ? 0.8 : 1), s = 0.14 + 0.16 * rng.u(), r = rng.u() * 3.14, c = Math.cos(r) * s, d = Math.sin(r) * s, v = 0.85 + 0.3 * rng.u(), dry = rng.u() < 0.2 ? 0.10 : 0;
-        g.seed = rng.u(); for (const [p, q] of [[c, d], [-d, c]]) g.quad([x - p, y - q, z], [x + p, y + q, z], [x + p, y + q, z + h], [x - p, y - q, z + h], [(0.36 + dry) * v, (0.46 + dry * 0.4) * v, 0.22 * v], [0, 0, 1, 1], [0, 0, 1]);
-      }
-    }
-    g.seed = 0; g.k = KIND.plain;
+// Closed loop with rounded corners; r: distance from the corner to where the bend starts.
+function rounded(p, r) {
+  const out = [], N = 10;
+  p.forEach((b, i) => {
+    const a = p[(i + p.length - 1) % p.length], c = p[(i + 1) % p.length], to = (q) => { const L = Math.hypot(q[0] - b[0], q[1] - b[1]), k = Math.min(r, L / 2) / L; return [b[0] + (q[0] - b[0]) * k, b[1] + (q[1] - b[1]) * k]; }, s = to(a), e = to(c);
+    for (let k = 0; k <= N; k++) { const t = k / N; out.push([0, 1].map((j) => (1 - t) ** 2 * s[j] + 2 * t * (1 - t) * b[j] + t * t * e[j])); }
   });
+  return out.filter((q, i) => { const n = out[(i + 1) % out.length]; return Math.hypot(q[0] - n[0], q[1] - n[1]) > 1e-3; });
+}
+// Flat band between the offsets o0 and o1 (left positive) along a closed loop, at height z.
+function ribbon(g, p, o0, o1, z, col) {
+  const n = p.length, at = p.map((b, i) => {
+    const a = p[(i + n - 1) % n], c = p[(i + 1) % n], u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]], U = Math.hypot(...u), V = Math.hypot(...v), t = [u[0] / U + v[0] / V, u[1] / U + v[1] / V], L = Math.hypot(...t);
+    return (o) => [b[0] - t[1] / L * o * 2 / L, b[1] + t[0] / L * o * 2 / L, z];
+  });
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; g.quad(at[i](o0), at[j](o0), at[j](o1), at[i](o1), col, null, [0, 0, 1]); }
 }
 function addRock(w, x, y, r, rng) {
-  const z = w.T.h(x, y) - 0.3 * r, q = Math.floor(Math.abs(x * 911 + y * 313)), c = 0.9 + 0.2 * rng.u();
+  const z = w.T.h(x, y) - 0.3 * r, c = 0.9 + 0.2 * rng.u(); rng = makeRng(Math.floor(Math.abs(x * 911 + y * 313)));
   w.objs.push(hidden(mkSph(x, y, z, r, COL.rock)));
-  w.models.push((g) => { g.k = KIND.plaster; g.blob(x, y, z, r, COL.rock.map((v) => v * c), makeRng(q), 0.12, 9, 6); });
+  // A sphere cut by random planes and roughened: a boulder with faces. The LiDAR sees the sphere.
+  w.models.push((g) => {
+    g.k = KIND.rock; const cut = [], NA = 18, NE = 11, ph = [rng.u() * 6, rng.u() * 6, rng.u() * 6], col = [0.56, 0.54, 0.50].map((v) => v * c);
+    for (let k = 0; k < 11; k++) { const a = rng.u() * 6.283, e = rng.u() * 1.5 - 0.1; cut.push([Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e), 0.80 + 0.16 * rng.u()]); }
+    const at = (i, j) => { const a = 2 * Math.PI * (i % NA) / NA + 0.17 * (j & 1), e = -0.35 + (Math.PI / 2 + 0.35) * j / NE, d = [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)]; let s = 1.06; for (const q of cut) { const t = dot(d, q); if (t > 0.1) s = Math.min(s, q[3] / t); }
+      s *= 1 + 0.025 * (Math.sin(9 * d[0] + ph[0]) + Math.sin(11 * d[1] + ph[1]) + Math.sin(13 * d[2] + ph[2])); return [x + r * s * d[0], y + r * s * d[1], z + r * s * d[2]]; };
+    const G = []; for (let j = 0; j <= NE; j++) { G.push([]); for (let i = 0; i <= NA; i++) G[j].push(at(i, j)); }
+    for (let j = 0; j < NE; j++) for (let i = 0; i < NA; i++) for (const [p, q, s] of [[G[j][i], G[j][i + 1], G[j + 1][i + 1]], [G[j][i], G[j + 1][i + 1], G[j + 1][i]]]) { const n = cross(sub(q, p), sub(s, p)), l = norm(n); if (l > 1e-9) g.tri(p, q, s, col, mul(n, 1 / l)); }
+    g.k = KIND.plain;
+  });
 }
 
 // ================================================================ street furniture (x, y on the ground; yaw: local x)
@@ -1057,12 +1068,13 @@ function buildCity(w, streets, rng) {
     }
   });
   const e_stop = (o) => (o > 0 ? 70.2 : 9.8); // traffic keeps right
+  // Parks: gravel paths along both axes, and a round place in the middle.
+  w.lawn = { gravel: true, h: 0.055, tall: 0.05, sd: (x, y) => { const q = inPark(x, y); if (!q || q[4] === 'court') return 4; const mx = Math.abs(x - (q[0] + q[2]) / 2), my = Math.abs(y - (q[1] + q[3]) / 2); return Math.min(mx - 3, my - 3, Math.hypot(mx, my) - 11); } };
   const inPark = (x, y) => parks.find(([a, c, b, d]) => x > a && x < b && y > c && y < d);
   w.groundAt = (x, y) => {
     const near = (v) => streets.reduce((m, c) => (Math.abs(v - c) < Math.abs(m) ? v - c : m), 99), dx = Math.abs(near(x)), dy = Math.abs(near(y)), road = [[0.30, 0.30, 0.32], KIND.asphalt];
     if (dx < 5 || dy < 5 || (dx < 7 && dy > 17) || (dy < 7 && dx > 17)) return road;
     const q = inPark(x, y);
-    if (q && q[4] !== 'court') { const mx = (q[0] + q[2]) / 2, my = (q[1] + q[3]) / 2; return Math.abs(x - mx) < 3 || Math.abs(y - my) < 3 || Math.hypot(x - mx, y - my) < 11 ? [[0.72, 0.64, 0.50], KIND.asphalt] : [[0.36, 0.50, 0.24], KIND.grass]; }
     if (q || (dx > LINE + D && dy > LINE + D)) return [[0.38, 0.49, 0.27], KIND.grass];
     return null;
   };

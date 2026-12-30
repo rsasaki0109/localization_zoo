@@ -8,12 +8,12 @@
     <style>
       :root {
         --bg: #ffffff; --fg: #1a1a1a; --muted: #6b6b6b; --line: #e4e4e4;
-        --soft: #f5f5f4; --accent: #0b6bcb; --ok: #2b8a3e; --bad: #c92a2a; --gt: #1a1a1a; --est: #0b6bcb; --vo: #d9480f;
+        --soft: #f5f5f4; --accent: #0b6bcb; --ok: #2b8a3e; --bad: #c92a2a; --gt: #1a1a1a; --est: #0b6bcb; --vo: #d9480f; --estb: #a61e8c;
       }
       @media (prefers-color-scheme: dark) {
         :root {
           --bg: #121212; --fg: #e8e8e8; --muted: #9a9a9a; --line: #2c2c2c;
-          --soft: #1c1c1c; --accent: #6cb2ff; --ok: #69db7c; --bad: #ff6b6b; --gt: #f1f3f5; --est: #6cb2ff; --vo: #ff8a4c;
+          --soft: #1c1c1c; --accent: #6cb2ff; --ok: #69db7c; --bad: #ff6b6b; --gt: #f1f3f5; --est: #6cb2ff; --vo: #ff8a4c; --estb: #f783d8;
         }
       }
       * { box-sizing: border-box; }
@@ -47,6 +47,11 @@
       }
       button { cursor: pointer; }
       .shows { display: flex; gap: 8px; flex-wrap: wrap; }
+      .versus { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; font-size: 0.88rem; margin: 0 0 10px; }
+      .versus label { display: flex; align-items: center; min-width: 0; }
+      .versus select { min-width: 0; max-width: 17em; }
+      #load { color: var(--muted); }
+      [hidden] { display: none !important; }
       .shows button { padding: 6px 12px; }
       .shows button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
       #showtext { font-size: 0.9rem; margin: 8px 0 10px; min-height: 3.1em; }
@@ -99,6 +104,12 @@
         <div class="panel">
           <div id="shows" class="shows" role="group" aria-label="Demonstrations"></div>
           <p id="showtext" aria-live="polite">Pick a demonstration: it sets the scene and all controls and starts the drive.</p>
+          <div class="versus">
+            <label><span class="sw" style="background:var(--est)"></span><select id="ma" aria-label="LiDAR method A"></select></label>
+            <span>against</span>
+            <label><span class="sw" style="background:var(--estb)"></span><select id="mb" aria-label="LiDAR method B"></select></label>
+            <span id="load" role="status"></span>
+          </div>
           <canvas id="view" aria-label="3D view of the scene, the current LiDAR sweep, the local map and the trajectories"></canvas>
           <div id="nogl">WebGL is not available in this browser.</div>
           <div class="bar">
@@ -118,9 +129,10 @@
           </div>
           <div class="legend">
             <span><span class="sw" style="background:var(--gt)"></span>Ground truth</span>
-            <span><span class="sw" style="background:var(--est)"></span>LiDAR odometry</span>
+            <span><span class="sw" style="background:var(--est)"></span><span class="na">LiDAR odometry</span></span>
+            <span class="b" hidden><span class="sw" style="background:var(--estb)"></span><span class="nb"></span></span>
             <span><span class="sw" style="background:var(--vo)"></span>Visual odometry</span>
-            <span><span class="ramp"></span>Current sweep (height, placed with the estimate)</span>
+            <span class="a1"><span class="ramp"></span>Current sweep (height, placed with the estimate)</span>
             <span><span class="sw" style="background:#8a8f98"></span>Local map</span>
           </div>
           <p class="note" style="margin-top:4px">Drag to orbit, wheel or pinch to zoom. Whatever hides the car from the viewer is cut away.</p>
@@ -142,15 +154,15 @@
           </div>
           <div class="panel">
             <table>
-              <thead><tr><th></th><th><span class="sw" style="background:var(--est)"></span>LiDAR</th><th><span class="sw" style="background:var(--vo)"></span>Stereo VO</th></tr></thead>
+              <thead><tr><th></th><th><span class="sw" style="background:var(--est)"></span><span class="na">LiDAR</span></th><th class="b" hidden><span class="sw" style="background:var(--estb)"></span><span class="nb"></span></th><th><span class="sw" style="background:var(--vo)"></span>Stereo VO</th></tr></thead>
               <tbody>
-                <tr><td>ATE RMSE (3D)</td><td id="ate">–</td><td id="v-ate">–</td></tr>
-                <tr><td>Drift (final error / distance)</td><td id="drift">–</td><td id="v-drift">–</td></tr>
-                <tr><td>Height error now</td><td id="zerr">–</td><td id="v-zerr">–</td></tr>
-                <tr><td>Yaw error now</td><td id="yaw">–</td><td id="v-yaw">–</td></tr>
-                <tr><td>Pitch error now</td><td id="pitch">–</td><td id="v-pitch">–</td></tr>
-                <tr><td>Roll error now</td><td id="roll">–</td><td id="v-roll">–</td></tr>
-                <tr><td>Sensing / odometry (ms)</td><td id="ms">–</td><td id="v-ms">–</td></tr>
+                <tr><td>ATE RMSE (3D)</td><td id="ate">–</td><td id="b-ate" class="b" hidden>–</td><td id="v-ate">–</td></tr>
+                <tr><td>Drift (final error / distance)</td><td id="drift">–</td><td id="b-drift" class="b" hidden>–</td><td id="v-drift">–</td></tr>
+                <tr><td>Height error now</td><td id="zerr">–</td><td id="b-zerr" class="b" hidden>–</td><td id="v-zerr">–</td></tr>
+                <tr><td>Yaw error now</td><td id="yaw">–</td><td id="b-yaw" class="b" hidden>–</td><td id="v-yaw">–</td></tr>
+                <tr><td>Pitch error now</td><td id="pitch">–</td><td id="b-pitch" class="b" hidden>–</td><td id="v-pitch">–</td></tr>
+                <tr><td>Roll error now</td><td id="roll">–</td><td id="b-roll" class="b" hidden>–</td><td id="v-roll">–</td></tr>
+                <tr><td>Sensing / odometry (ms)</td><td id="ms">–</td><td id="b-ms" class="b" hidden>–</td><td id="v-ms">–</td></tr>
               </tbody>
             </table>
             <p class="note" style="margin:8px 0 2px">Distance <span id="dist">0</span> m · sweep <span id="frame">0</span> (10 Hz).</p>
@@ -166,7 +178,7 @@
             </div>
           </div>
           <div class="panel">
-            <h3>3D position error: <span style="color:var(--est)">LiDAR</span>, <span style="color:var(--vo)">VO</span> (dashed: LiDAR height)</h3>
+            <h3>3D position error: <span style="color:var(--est)" class="na">LiDAR</span>, <span class="b" hidden><span style="color:var(--estb)" class="nb"></span>, </span><span style="color:var(--vo)">VO</span> (dashed: height)</h3>
             <canvas id="err" aria-label="Position and height error over distance"></canvas>
           </div>
         </div>
@@ -202,14 +214,14 @@
           <label class="check"><input id="distort" type="checkbox" checked> Rolling sweep (motion distortion)</label>
         </div>
         <div class="panel">
-          <h3>Odometry (ICP)</h3>
+          <h3>Built-in ICP</h3>
           <label class="row">Residual
             <select id="metric"><option value="p2pl">Point-to-plane</option><option value="p2p">Point-to-point</option></select><output></output></label>
           <label class="row">Map voxel (m)<input id="voxel" type="range" min="0.25" max="2" step="0.05" value="1"><output></output></label>
           <label class="check"><input id="deskew" type="checkbox" checked> Deskew with constant-velocity model</label>
           <label class="check"><input id="adaptive" type="checkbox" checked> Adaptive correspondence threshold</label>
           <label class="check"><input id="fuse" type="checkbox"> Use the motion from VO (fusion)</label>
-          <p class="note">With the adaptive threshold off, the gate is fixed at 1 m and the kernel scale at 0.3 m.</p>
+          <p class="note"><i>Deskew</i> applies to every method; the rest only to the built-in ICP. With the adaptive threshold off, the gate is fixed at 1 m and the kernel scale at 0.3 m.</p>
         </div>
         <div class="panel">
           <h3>Stereo camera &amp; VO</h3>
@@ -754,9 +766,40 @@ function readParams() {
   P.seed = Math.max(1, parseInt($('seed').value, 10) || 1);
   P.chan = parseInt($('chan').value, 10); P.hres = parseFloat($('hres').value);
   P.metric = $('metric').value; P.distort = $('distort').checked; P.deskew = $('deskew').checked;
-  P.adaptive = $('adaptive').checked; P.ransac = $('ransac').checked; P.refine = $('refine').checked; P.still = $('still').checked; P.fuse = $('fuse').checked; P.follow = $('follow').checked; P.showmap = $('showmap').checked; P.showscan = $('showscan').checked; P.env = $('env').value;
+  P.adaptive = $('adaptive').checked; P.ransac = $('ransac').checked; P.refine = $('refine').checked; P.still = $('still').checked; P.fuse = $('fuse').checked; P.follow = $('follow').checked; P.showmap = $('showmap').checked; P.showscan = $('showscan').checked; P.env = $('env').value; P.ma = $('ma').value; P.mb = $('mb').value;
 }
 let S = null;
+
+// ================================================================ methods to choose from
+// own: the ICP of this page. The numbers are the ids in evaluation/wasm/odometry_wasm.cpp, which runs the C++ code of papers/.
+const METHODS = [
+  { id: 'own', name: 'Built-in ICP', short: 'Built-in' },
+  { id: 'cam', name: 'Built-in ICP + camera', short: 'Built-in + camera' },
+  { id: 'kiss', name: 'KISS-ICP', wasm: 0 },
+  { id: 'genz', name: 'GenZ-ICP', wasm: 1 },
+  { id: 'adaptive', name: 'Adaptive-ICP', wasm: 2 },
+  { id: 'student', name: 'Student-T-LO', wasm: 3 },
+  { id: 'tricp', name: 'TrICP-LO', wasm: 4 },
+  { id: 'gnc', name: 'GNC-LO', wasm: 5 },
+  { id: 'litamin2', name: 'LiTAMIN2', wasm: 6 },
+  { id: 'imls', name: 'IMLS-SLAM (slow)', short: 'IMLS-SLAM', wasm: 7 },
+];
+const methodOf = (id) => METHODS.find((m) => m.id === id);
+for (const [id, first] of [['ma', null], ['mb', new Option('nothing', '', true)]]) {
+  if (first) $(id).add(first);
+  for (const m of METHODS) $(id).add(new Option(m.name, m.id, id === 'ma' && m.id === 'own'));
+}
+let Zoo = null, zooFailed = false; // the WebAssembly module, loaded when first needed
+function loadZoo() {
+  if ($('load').textContent) return;
+  $('load').textContent = 'Loading the C++ methods…';
+  const fail = () => { zooFailed = true; $('load').textContent = 'The C++ methods could not be loaded; the built-in ICP runs instead.'; reset(); };
+  const el = document.createElement('script');
+  el.src = 'methods.js';
+  el.onload = () => LZMethods().then((m) => { Zoo = m; $('load').textContent = ''; reset(); }, fail);
+  el.onerror = fail;
+  document.head.append(el);
+}
 
 function densify(wps, step) {
   const pts = [];
@@ -780,6 +823,16 @@ function reset() {
   readParams();
   const env = ENVS[P.env];
   if (env.osm && !(window.LZ_OSM_SCENES && window.LZ_OSM_SCENES[env.osm])) { loadOsm(env.osm); return; }
+  if (zooFailed) { for (const id of ['ma', 'mb']) if ($(id).value && 'wasm' in methodOf($(id).value)) $(id).value = id === 'ma' ? 'own' : ''; readParams(); }
+  const A = methodOf(P.ma), B = methodOf(P.mb);
+  if (!Zoo && ('wasm' in A || (B && 'wasm' in B))) { loadZoo(); return; }
+  for (const L of S ? [S.lo, S.lb] : []) if (L && L.h) Zoo._lz_free(L.h);
+  for (const el of document.querySelectorAll('.b')) el.hidden = !B;
+  for (const el of document.querySelectorAll('.a1')) el.hidden = !!B;
+  for (const el of document.querySelectorAll('.na')) el.textContent = B || A.id !== 'own' ? A.short || A.name : 'LiDAR';
+  for (const el of document.querySelectorAll('.nb')) el.textContent = B ? B.short || B.name : '';
+  [...document.querySelectorAll('.grid3 > *')].slice(0, 18).forEach((el) => { el.hidden = 'wasm' in A; }); // what only the built-in ICP reports
+  $('showmap').parentElement.hidden = 'wasm' in A;
   S = { frame: 0, dist: 0 };
   S.world = env.build(makeRng(P.seed * 7919 + 1));
   S.path = densify(S.world.wps, PATH_STEP);
@@ -789,8 +842,9 @@ function reset() {
   S.gt = vehiclePose(S.car.x, S.car.y, S.car.yaw); S.gtPrev = S.gt;
   S.rng = makeRng(P.seed * 104729 + 2);
   S.gtTraj = [S.gt.t];
-  S.lo = { pose: S.gt, delta: Pose.I(), init: false, map: new Map(), sse: 0, num: 0, sigma: 2, traj: [S.gt.t],
-    ratio: NaN, weak: '–', corr: 0, src: 0, nPts: 0, ms: 0, rayMs: 0, scanWorld: [] };
+  const lane = (m) => ({ m, h: 'wasm' in m ? Zoo._lz_create(m.wasm) : 0, start: S.gt, pose: S.gt, delta: Pose.I(), init: false, map: new Map(), sse: 0, num: 0, sigma: 2, traj: [S.gt.t],
+    ratio: NaN, weak: '–', corr: 0, src: 0, nPts: 0, ms: 0, scanWorld: [] });
+  S.lo = lane(A); S.lb = B ? lane(B) : null; S.rayMs = 0;
   // The camera has its own random streams, so the LiDAR results do not depend on it.
   S.vrng = makeRng(P.seed * 15485863 + 3);
   S.vo = { pose: S.gt, M: Pose.I(), init: false, obs: new Map(), b: P.baseline, traj: [S.gt.t], lost: 0, nM: 0, nIn: 0, ms: 0, camMs: 0,
@@ -901,7 +955,7 @@ function lidarSweep() {
     }
   }
   S.range = { data: range, C, K };
-  S.lo.rayMs = 0.8 * S.lo.rayMs + 0.2 * (performance.now() - t0);
+  S.rayMs = 0.8 * S.rayMs + 0.2 * (performance.now() - t0);
   return pts;
 }
 
@@ -1005,18 +1059,37 @@ function icp(L, src, init, maxD, kappa, prior) {
   }
   return { T: { R, t }, H, corr };
 }
-function lidarOdom(scan) {
-  const L = S.lo, t0 = performance.now();
-  let frame;
-  const cam = P.fuse && L.init && S.vo.step, guess = cam ? cam.T : L.delta; // motion of the car during the sweep
-  if (P.deskew && L.init) {
-    const inv = Pose.inv(guess), cache = new Map();
-    frame = scan.map((p) => {
-      let Ts = cache.get(p[3]);
-      if (!Ts) { Ts = Pose.compose(inv, Pose.scale(guess, p[3])); cache.set(p[3], Ts); }
-      return Pose.apply(Ts, p);
-    });
-  } else frame = scan.map((p) => [p[0], p[1], p[2]]);
+// Every point moved to where the sensor is at the end of the sweep, given its motion T during the sweep.
+function deskewed(scan, T) {
+  if (!T) return scan.map((p) => [p[0], p[1], p[2]]);
+  const inv = Pose.inv(T), cache = new Map();
+  return scan.map((p) => {
+    let Ts = cache.get(p[3]);
+    if (!Ts) { Ts = Pose.compose(inv, Pose.scale(T, p[3])); cache.set(p[3], Ts); }
+    return Pose.apply(Ts, p);
+  });
+}
+// A method in C++: it gets the deskewed points and gives the pose relative to its first sweep.
+function zooOdom(L, scan) {
+  const t0 = performance.now(), frame = deskewed(scan, P.deskew && L.init ? L.delta : null), n = frame.length;
+  const at = Zoo._lz_input(n) >> 3;
+  for (let i = 0, k = at; i < n; i++, k += 3) { const p = frame[i]; Zoo.HEAPF64[k] = p[0]; Zoo.HEAPF64[k + 1] = p[1]; Zoo.HEAPF64[k + 2] = p[2]; }
+  const o = Zoo._lz_process(L.h, n) >> 3, T = Zoo.HEAPF64.slice(o, o + 16);
+  if (T.every(Number.isFinite)) {
+    const pose = Pose.compose(L.start, { R: [T[0], T[1], T[2], T[4], T[5], T[6], T[8], T[9], T[10]], t: [T[3], T[7], T[11]] });
+    if (L.init) L.delta = Pose.between(L.pose, pose);
+    L.pose = pose;
+  }
+  L.init = true; L.nPts = scan.length;
+  L.scanWorld = frame.map((p) => [Pose.apply(L.pose, p), p[2]]);
+  L.traj.push(L.pose.t);
+  L.ms = 0.8 * L.ms + 0.2 * (performance.now() - t0);
+}
+function lidarOdom(L, scan) {
+  if (L.h) { zooOdom(L, scan); return; }
+  const t0 = performance.now();
+  const cam = (P.fuse || L.m.id === 'cam') && L.init && S.vo.step, guess = cam ? cam.T : L.delta; // motion of the car during the sweep
+  const frame = deskewed(scan, P.deskew && L.init ? guess : null);
   const v = P.voxel;
   const frameDs = voxelDown(frame, 0.5 * v), src = voxelDown(frameDs, 1.5 * v);
   L.nPts = scan.length; L.src = src.length;
@@ -1386,9 +1459,10 @@ function step() {
   S.gtTraj.push(S.gt.t);
   S.dyn = S.tr.objs(S.gt.t[0], S.gt.t[1], Math.max(P.maxr, CAM.maxD));
   visualOdom(); // first, since the fusion uses its motion; the two have separate random streams
-  lidarOdom(lidarSweep());
+  const scan = lidarSweep();
+  lidarOdom(S.lo, scan); if (S.lb) lidarOdom(S.lb, scan);
   const e = sub(S.lo.pose.t, S.gt.t);
-  S.err.push([S.dist, norm(e), Math.abs(e[2]), norm(sub(S.vo.pose.t, S.gt.t))]);
+  S.err.push([S.dist, norm(e), Math.abs(e[2]), norm(sub(S.vo.pose.t, S.gt.t)), S.lb ? norm(sub(S.lb.pose.t, S.gt.t)) : 0]);
   S.frame++;
 }
 
@@ -2053,7 +2127,7 @@ function drawErr() {
   const L = 36 * dpr, Bm = 18 * dpr, T = 8 * dpr, R = 8 * dpr, e = S.err;
   const xmax = Math.max(50, e.length ? e[e.length - 1][0] : 50);
   let ymax = 0.5;
-  for (const r of e) ymax = Math.max(ymax, r[1], r[3]);
+  for (const r of e) ymax = Math.max(ymax, r[1], r[3], r[4]);
   ymax *= 1.1;
   const X = (x) => L + (W - L - R) * x / xmax, Y = (y) => H - Bm - (H - Bm - T) * y / ymax;
   ctx.strokeStyle = css('--line'); ctx.fillStyle = css('--muted'); ctx.lineWidth = 1; ctx.font = `${10 * dpr}px sans-serif`;
@@ -2068,12 +2142,12 @@ function drawErr() {
     e.forEach((r, k) => (k ? ctx.lineTo(X(r[0]), Y(r[i])) : ctx.moveTo(X(r[0]), Y(r[i]))));
     ctx.stroke(); ctx.setLineDash([]);
   };
-  plot(2, css('--est'), true); plot(3, css('--vo')); plot(1, css('--est'));
+  plot(2, css('--est'), true); plot(3, css('--vo')); if (S.lb) plot(4, css('--estb')); plot(1, css('--est'));
 }
 function updateStats() {
   const L = S.lo, V = S.vo, n = S.err.length, last = S.err[n - 1];
   const b = ypr(S.gt.R), deg = (x) => (wrap(x) * 180 / Math.PI).toFixed(2);
-  for (const [pre, i, pose] of [['', 1, L.pose], ['v-', 3, V.pose]]) {
+  for (const [pre, i, pose] of [['', 1, L.pose], ['v-', 3, V.pose], ...(S.lb ? [['b-', 4, S.lb.pose]] : [])]) {
     const rmse = Math.sqrt(S.err.reduce((a, r) => a + r[i] * r[i], 0) / Math.max(1, n)), a = ypr(pose.R);
     $(pre + 'ate').textContent = `${rmse.toFixed(2)} m`;
     $(pre + 'drift').textContent = S.dist > 5 ? `${(100 * last[i] / S.dist).toFixed(2)} %` : '–';
@@ -2084,9 +2158,11 @@ function updateStats() {
   $('v-inl').textContent = `${V.nIn}/${V.nM}`; $('v-lost').textContent = V.lost;
   $('v-meter').style.width = `${V.nM ? 100 * V.nIn / V.nM : 0}%`;
   $('v-meter').style.background = V.nIn < 20 ? css('--bad') : css('--ok');
-  $('npts').textContent = `${L.nPts} → ${L.src}`;
-  $('ms').textContent = `${L.rayMs.toFixed(0)} / ${L.ms.toFixed(0)}`;
+  $('ms').textContent = `${S.rayMs.toFixed(0)} / ${L.ms.toFixed(0)}`;
+  if (S.lb) $('b-ms').textContent = `– / ${S.lb.ms.toFixed(0)}`;
   $('dist').textContent = S.dist.toFixed(0); $('frame').textContent = S.frame;
+  if (L.h) return;
+  $('npts').textContent = `${L.nPts} → ${L.src}`;
   const r = L.ratio, m = $('meter');
   $('ratio').textContent = Number.isFinite(r) ? r.toFixed(3) : '–';
   m.style.width = `${Number.isFinite(r) ? Math.min(100, 100 * Math.sqrt(r)) : 0}%`;
@@ -2113,10 +2189,13 @@ function draw() {
     let i = 0;
     if (P.showmap) for (const arr of L.map.values()) for (const q of arr) { mp.set(q, i); mc[i] = 0.54; mc[i + 1] = 0.56; mc[i + 2] = 0.6; i += 3; }
     layers.push({ p: mp, c: mc, size: 1.6 });
-    // current sweep, colored by height in the sensor frame
-    const sp = new Float32Array(L.scanWorld.length * 3), sc = new Float32Array(L.scanWorld.length * 3);
-    L.scanWorld.forEach(([w, z], k) => { sp.set(w, k * 3); sc.set(turbo(0.1 + 0.9 * (z + SENSOR_H) / 10), k * 3); });
-    if (P.showscan) layers.push({ p: sp, c: sc, size: 2.0, round: true });
+    // current sweep, colored by height in the sensor frame, or by method when two are compared
+    const sweep = (M, col) => {
+      const sp = new Float32Array(M.scanWorld.length * 3), sc = new Float32Array(M.scanWorld.length * 3);
+      M.scanWorld.forEach(([w, z], k) => { sp.set(w, k * 3); sc.set(col || turbo(0.1 + 0.9 * (z + SENSOR_H) / 10), k * 3); });
+      layers.push({ p: sp, c: sc, size: 2.0, round: true });
+    };
+    if (P.showscan && S.lb) { sweep(S.lb, hexToRgb(css('--estb'))); sweep(L, hexToRgb(css('--est'))); } else if (P.showscan) sweep(L);
     const line = (tr_, col) => {
       const p = new Float32Array(tr_.length * 3), c = new Float32Array(tr_.length * 3);
       tr_.forEach((q, k) => { p.set([q[0], q[1], q[2] + 0.05], k * 3); c.set(col, k * 3); });
@@ -2124,10 +2203,11 @@ function draw() {
     };
     line(S.gtTraj, hexToRgb(css('--gt')));
     line(S.vo.traj, hexToRgb(css('--vo')));
+    if (S.lb) line(S.lb.traj, hexToRgb(css('--estb')));
     line(L.traj, hexToRgb(css('--est')));
     // sensor markers
     const mk = (t, col) => layers.push({ p: new Float32Array(t), c: new Float32Array(col), size: 9, round: true });
-    mk(S.gt.t, hexToRgb(css('--gt'))); mk(S.vo.pose.t, hexToRgb(css('--vo'))); mk(L.pose.t, hexToRgb(css('--est')));
+    mk(S.gt.t, hexToRgb(css('--gt'))); mk(S.vo.pose.t, hexToRgb(css('--vo'))); if (S.lb) mk(S.lb.pose.t, hexToRgb(css('--estb'))); mk(L.pose.t, hexToRgb(css('--est')));
     R3.draw(cam, layers, S.gt, P.follow);
   }
   drawRange(); drawErr(); updateStats();
@@ -2154,7 +2234,7 @@ $('play').addEventListener('click', () => { running = !running; $('play').textCo
 $('step').addEventListener('click', () => { step(); draw(); });
 $('reset').addEventListener('click', reset);
 $('overview').addEventListener('click', () => { viewOverview(); draw(); });
-for (const id of ['env', 'seed', 'traffic']) $(id).addEventListener('change', reset);
+for (const id of ['env', 'seed', 'traffic', 'ma', 'mb']) $(id).addEventListener('change', reset);
 // Demonstrations: all controls go to their defaults except those listed. The errors in the texts are from these runs, 400 sweeps in.
 const SHOWS = [
   { name: 'City traffic', set: { env: 'urban' }, text: 'The colored points are the LiDAR sweep. In the camera picture below, points on moving cars and people turn yellow and are left out by the visual odometry.' },
